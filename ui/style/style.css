@@ -3213,3 +3213,11 @@ h4.nr_series_title {
 .up_settings_link {
   color: #96D0F7;
 }
+/* Keep - "Only the latest [n] episodes" in the Edit and New Rule dialogs */
+.re_keep_count {
+  font: inherit;
+  width: 56px;
+  padding: 2px 4px;
+  background: #dbe4ef;
+  color: black;
+}

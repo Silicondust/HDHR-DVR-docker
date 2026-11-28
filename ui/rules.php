@@ -157,14 +157,15 @@
 	 * $channels is '' for all channels, or channel numbers separated by |, and
 	 * $teams '' for all games or team names separated by |.
 	 */
-	function saveRulePage($ruleId, $channels, $recentOnly, $startPadding, $endPadding, $teams = '') {
+	function saveRulePage($ruleId, $channels, $recentOnly, $startPadding, $endPadding, $teams = '', $keep = '0') {
 		ob_start();
 		$hdhr = new DVRUI_HDHRjson();
 		$ruleId = trim((string)$ruleId);
 		$channelList = rulesChannelList((string)$channels);
 		$teamList = rulesTeamList($teams);
+		$keep = rulesKeepValue($keep);
 		$valid = preg_match('/^\d+$/', $ruleId)
-			&& ($channelList !== null) && ($teamList !== null)
+			&& ($channelList !== null) && ($teamList !== null) && ($keep !== null)
 			&& in_array((string)$recentOnly, array('0', '1', 'new'), true)
 			&& preg_match('/^\d+$/', (string)$startPadding) && (int)$startPadding <= 3600
 			&& preg_match('/^\d+$/', (string)$endPadding) && (int)$endPadding <= 10800;
@@ -205,6 +206,8 @@
 		} else {
 			$params['ChannelOnly'] = implode('|', $channelList);
 			$params['RecentOnly'] = ((string)$recentOnly === '1') ? '1' : '0';
+			// 0 keeps them all
+			$params['KeepAtMostEpisodes'] = $keep;
 			if ((string)$recentOnly === 'new') {
 				// new episodes only - keeps the date the rule has, or from today
 				$after = rulesText($rule, 'AfterOriginalAirdateOnly');
@@ -271,6 +274,9 @@
 			if ($oneTime == '' && rulesText($saved, 'AfterOriginalAirdateOnly') !== $wantedAfter) {
 				$kept[] = rulesText($saved, 'AfterOriginalAirdateOnly') == '' ? 'all episodes'
 					: 'new episodes first aired from ' . gmdate(dvruiDateFormat(), (int)rulesText($saved, 'AfterOriginalAirdateOnly'));
+			}
+			if ($oneTime == '' && (int)rulesText($saved, 'KeepAtMostEpisodes') !== $keep) {
+				$kept[] = rulesKeepText(rulesText($saved, 'KeepAtMostEpisodes'));
 			}
 			if ((int)rulesText($saved, 'StartPadding') !== (int)$startPadding) {
 				$kept[] = 'start ' . rulesPadding(rulesText($saved, 'StartPadding')) . ' early';
@@ -527,6 +533,10 @@
 				. "<label class='re_choice' title='Episodes first aired from " . ($after != '' ? 'that date' : 'today') . " on - reruns of older episodes are skipped'>"
 				. "<input type='radio' name='re_recent' value='new'" . ($record == 'new' ? ' checked' : '') . "/>" . htmlspecialchars($newLabel) . "</label>"
 				. "</fieldset>";
+
+			// how many recordings to keep (KeepAtMostEpisodes - 0 or missing keeps them all)
+			$h .= "<fieldset class='re_section'><legend>Keep</legend>"
+				. rulesKeepChoices('re', (int)rulesText($rule, 'KeepAtMostEpisodes')) . "</fieldset>";
 		}
 
 		// padding
@@ -746,7 +756,7 @@
 	 * ($channel '') or one, for all teams ($teams '') or some, put at the 'lowest' or
 	 * 'highest' $priority. SiliconDust replaces the rule the series already has.
 	 */
-	function newRuleAdd($seriesId, $title, $record, $channel, $teams, $priority, $startPadding, $endPadding) {
+	function newRuleAdd($seriesId, $title, $record, $channel, $teams, $priority, $startPadding, $endPadding, $keep = '0') {
 		ob_start();
 		$seriesId = trim((string)$seriesId);
 		$title = trim((string)$title);
@@ -764,6 +774,10 @@
 				|| !in_array($priority, array('lowest', 'highest'), true)) {
 			return newRuleResponse(array(), 'Unable to add the rule - the choices are not valid', true);
 		}
+		$keep = rulesKeepValue($keep);
+		if ($keep === null) {
+			return newRuleResponse(array(), 'Unable to add the rule - keep the latest must be a whole number of episodes from 1 to ' . RULES_KEEP_MAX, true);
+		}
 		if (!newRulePaddingValid($startPadding, $endPadding)) {
 			return newRuleResponse(array(), 'Unable to add the rule - the padding must be whole seconds (start up to 3600, end up to 10800)', true);
 		}
@@ -780,6 +794,9 @@
 		if (count($teamList)) {
 			$params['TeamOnly'] = implode('|', $teamList);
 		}
+		if ($keep > 0) {
+			$params['KeepAtMostEpisodes'] = $keep;
+		}
 		$what = array('all' => 'all episodes of ', 'recent' => 'the current season of ', 'new' => 'new episodes of ')[$record] . $title;
 		if ($record === 'new') {
 			$what .= ' (first aired from ' . gmdate(dvruiDateFormat(), $params['AfterOriginalAirdateOnly']) . ')';
@@ -789,6 +806,9 @@
 		}
 		if ($channel !== '') {
 			$what .= ' on channel ' . $channel;
+		}
+		if ($keep > 0) {
+			$what .= ', keeping the latest ' . $keep;
 		}
 		return newRuleAdded($hdhr, $params, $seriesId, $title, 'Unable to add a rule to record ' . $what,
 			function($fetched) use ($seriesId, $what) {
@@ -954,6 +974,8 @@
 				dvruiSetting('DVRUI_newRulePriority'),
 				array('lowest' => 'Added at the bottom of the rules - the others record first when they want the same tuner',
 					'highest' => 'Added at the top of the rules (under one-time recordings) - it records first when rules want the same tuner'))
+			. "<div class='nr_record' role='radiogroup' aria-label='Keep'><span class='nr_record_label'>Keep</span>"
+			. rulesKeepChoices('nr', (int)dvruiSetting('DVRUI_newRuleKeep')) . "</div>"
 			. "</div>";
 
 		$h .= "<div class='re_upcoming'><div class='re_upcoming_title'>Upcoming airings</div>";
@@ -1336,12 +1358,54 @@
 		if ($newOnly) {
 			$options[] = array('New episodes from ' . gmdate(dvruiDateFormat(), (int)$after), true);
 		}
+		if ((int)rulesText($rule, 'KeepAtMostEpisodes') > 0) {
+			$options[] = array(rulesKeepText(rulesText($rule, 'KeepAtMostEpisodes')), true);
+		}
 		$start = rulesText($rule, 'StartPadding');
 		$end = rulesText($rule, 'EndPadding');
 		if ($start != '' || $end != '') {
 			$options[] = array('Starts ' . rulesPadding($start) . ' early · ends ' . rulesPadding($end) . ' late', false);
 		}
 		return $options;
+	}
+
+	/*
+	 * Keep - a rule can keep only its latest recordings (KeepAtMostEpisodes: the
+	 * record engine deletes the oldest beyond the limit when a new recording
+	 * finishes - not before it starts, so there can be one more while it records). 0, or no
+	 * KeepAtMostEpisodes, keeps them all.
+	 */
+	define('RULES_KEEP_MAX', 999);
+
+	// "0" (all) or "1".."999" as a number, or null if it isn't one
+	function rulesKeepValue($keep) {
+		$keep = trim((string)$keep);
+		if ($keep === '') {
+			return 0;
+		}
+		return (preg_match('/^\d{1,3}$/', $keep) && (int)$keep <= RULES_KEEP_MAX) ? (int)$keep : null;
+	}
+
+	// "Keep latest 3", or "Keep all" for 0
+	function rulesKeepText($keep) {
+		$keep = (int)$keep;
+		return $keep > 0 ? 'Keep latest ' . $keep : 'Keep all';
+	}
+
+	/*
+	 * The Keep choice for a dialog ($prefix re or nr): all recordings, or only the
+	 * latest N (a number box, empty for all - typing in it picks that choice, and
+	 * picking it moves to the box; see ruleKeepValue in the page's script)
+	 */
+	function rulesKeepChoices($prefix, $keep) {
+		$latest = $keep > 0;
+		return "<label class='re_choice'><input type='radio' name='" . $prefix . "_keep' value='all'" . ($latest ? '' : ' checked') . "/>All recordings</label>"
+			. "<label class='re_choice re_keep_latest' title='When a new recording finishes, the record engine deletes the oldest recordings of the series beyond this number'>"
+			. "<input type='radio' name='" . $prefix . "_keep' value='latest'" . ($latest ? ' checked' : '')
+			. " onchange='document.getElementById(\"" . $prefix . "_keep_count\").focus()'/>Only the latest "
+			. "<input type='number' class='re_keep_count' id='" . $prefix . "_keep_count' min='1' max='" . RULES_KEEP_MAX . "' step='1'"
+			. " value='" . ($latest ? $keep : '') . "' aria-label='How many recordings to keep'"
+			. " onfocus='ruleKeepPick(\"" . $prefix . "\")' oninput='ruleKeepPick(\"" . $prefix . "\")'/> episodes</label>";
 	}
 
 	// Padding seconds as "30s", "2m", "1m 30s"

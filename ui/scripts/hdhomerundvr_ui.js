@@ -1012,6 +1012,29 @@ function updateRuleEditor() {
 	}
 }
 
+/* Keep ($prefix re for the Edit dialog, nr for New Rule) - typing a number picks
+ * "Only the latest". ruleKeepValue is '0' for all recordings, the number for the
+ * latest, or null when the number isn't 1 to 999 (the box's max). */
+function ruleKeepPick(prefix) {
+	var latest = document.querySelector('input[name=' + prefix + '_keep][value=latest]');
+	if (latest) {
+		latest.checked = true;
+	}
+}
+
+function ruleKeepValue(prefix) {
+	var latest = document.querySelector('input[name=' + prefix + '_keep][value=latest]');
+	if (!latest || !latest.checked) {
+		return '0';
+	}
+	var box = document.getElementById(prefix + '_keep_count');
+	var value = box ? box.value.trim() : '';
+	if (!/^\d+$/.test(value) || parseInt(value, 10) < 1 || parseInt(value, 10) > parseInt(box.max, 10)) {
+		return null;
+	}
+	return String(parseInt(value, 10));
+}
+
 function saveRuleEditor() {
 	var editor = document.getElementById('rule_editor');
 	var save = document.getElementById('re_save');
@@ -1029,11 +1052,17 @@ function saveRuleEditor() {
 		}
 	}
 	var recent = document.querySelector("#re_form input[name=re_recent]:checked");
+	var keep = ruleKeepValue('re');
+	if (keep === null) {
+		dvruiToast('Keep the latest must be a whole number of episodes from 1 to 999', 'error');
+		document.getElementById('re_keep_count').focus();
+		return;
+	}
 	save.disabled = true;
 	save.textContent = 'Saving...';
 	saveRulePage(editor.getAttribute('data-ruleid'), channels.join('|'), recent ? recent.value : '0',
 		document.getElementById('re_start').value, document.getElementById('re_end').value,
-		ruleTeamsChoice('re').teams.join('|'));
+		ruleTeamsChoice('re').teams.join('|'), keep);
 }
 
 // a newly opened dialog - set up its channel boxes and focus the first choice;
@@ -1228,12 +1257,18 @@ function saveNewRule() {
 	if (!selected || !padding || !save || save.disabled) {
 		return;
 	}
+	var keep = ruleKeepValue('nr');
+	if (keep === null) {
+		newRuleMessage('Keep the latest must be a whole number of episodes from 1 to 999', true);
+		document.getElementById('nr_keep_count').focus();
+		return;
+	}
 	newRuleBusy(true);
 	save.textContent = 'Saving...';
 	newRuleMessage('Adding the rule...', false);
 	newRuleAdd(selected.getAttribute('data-seriesid'), selected.getAttribute('data-title'),
 			newRuleRadio('nr_record', 'all'), newRuleChannel(), ruleTeamsChoice('nr').teams.join('|'),
-			newRuleRadio('nr_priority', 'lowest'), padding[0], padding[1]).always(function() {
+			newRuleRadio('nr_priority', 'lowest'), padding[0], padding[1], keep).always(function() {
 		save.textContent = 'Save';
 		newRuleBusy(false);
 	});
