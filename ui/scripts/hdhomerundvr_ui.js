@@ -278,7 +278,7 @@ $.each(['getLogFile', 'updateServerConfig', 'openDashboard', 'openDiagnosticsPag
 	'openRecordedPage', 'openSeriesPage', 'seriesActionPage', 'openRulesPage',
 	'moveRulePage', 'deleteRulePage', 'openRuleEditor', 'saveRulePage',
 	'newRuleOpen', 'newRuleSearch', 'newRuleSeries', 'newRuleAdd', 'newRuleAddOnce',
-	'checkEngineUpdate', 'updateEngine', 'engineVersion', 'openSettingsPage', 'saveSetting',
+	'openUpcomingPage', 'checkEngineUpdate', 'updateEngine', 'engineVersion', 'openSettingsPage', 'saveSetting',
 	'clearApiCache'], function(i, fn) {
 	window[fn] = function() {
 		return dvruiCall(fn, Array.prototype.slice.call(arguments));
@@ -315,6 +315,14 @@ function loadTab(tabname, force) {
 			}
 			openRulesPage();
 		}
+	}
+	if (tabname == 'upcoming_page') {
+		// every time it is shown - the server keeps the guide for an hour (or until the
+		// rules change), so this picks up rule and setting changes; Reload reads it again
+		if (document.getElementById('upcoming_box').innerHTML == '') {
+			document.getElementById('upcoming_box').innerHTML = "<p class='recorded_msg'>Loading...</p>";
+		}
+		openUpcomingPage(force ? '1' : '0');
 	}
 	if (tabname == 'diagnostics_page') {
 		openDiagnosticsPage();
@@ -711,12 +719,44 @@ document.addEventListener('DOMContentLoaded', function() {
 	// pages whose content is replaced (the Dashboard's refreshes, Rules after a move,
 	// delete or new rule, each load of Diagnostics and Settings) - check the scroll
 	// arrows for the new content
-	['dashboard_box', 'rules_box', 'diagnostics_box', 'settings_box'].forEach(function(id) {
+	['dashboard_box', 'rules_box', 'upcoming_box', 'diagnostics_box', 'settings_box'].forEach(function(id) {
 		var el = document.getElementById(id);
 		if (el && window.MutationObserver) {
 			new MutationObserver(updateAllScrollArrows).observe(el, {childList: true});
 		}
 	});
+});
+
+/* Upcoming page - pick a day on the chart to show its recordings and conflicts
+ * below it. The day stays picked when the page is loaded again (today at first). */
+var upcomingDay = 0;
+
+function selectUpcomingDay(day) {
+	upcomingDay = day;
+	$('#upcoming_chart .up_day').each(function() {
+		var on = this.getAttribute('data-day') == String(day);
+		this.classList.toggle('up_selected', on);
+		this.setAttribute('aria-pressed', on ? 'true' : 'false');
+	});
+	$('#upcoming_days .up_detail').each(function() {
+		this.hidden = this.getAttribute('data-day') != String(day);
+	});
+	var list = document.getElementById('upcoming_days');
+	if (list) {
+		list.scrollTop = 0;
+		updateScrollArrows(list);
+	}
+}
+
+$(function() {
+	var box = document.getElementById('upcoming_box');
+	if (box && window.MutationObserver) {
+		new MutationObserver(function() {
+			if (document.getElementById('upcoming_chart')) {
+				selectUpcomingDay(upcomingDay);
+			}
+		}).observe(box, {childList: true});
+	}
 });
 
 /* Recordings card image - open the series page (menu tab titled with the series).

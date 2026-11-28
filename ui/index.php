@@ -22,6 +22,7 @@
 	require_once("recorded.php");
 	require_once("series.php");
 	require_once("rules.php");
+	require_once("upcoming.php");
 
 	/* The PHP functions the page can call (see dvruiCall in hdhomerundvr_ui.js) */
 	$exported = array('getLogFile', 'updateServerConfig', 'openDashboard', 'openDiagnosticsPage',
@@ -33,7 +34,8 @@
 	if ($fullUI) {
 		array_push($exported, 'openRecordedPage', 'openSeriesPage', 'seriesActionPage',
 			'openRulesPage', 'moveRulePage', 'deleteRulePage', 'openRuleEditor', 'saveRulePage',
-			'newRuleOpen', 'newRuleSearch', 'newRuleSeries', 'newRuleAdd', 'newRuleAddOnce');
+			'newRuleOpen', 'newRuleSearch', 'newRuleSeries', 'newRuleAdd', 'newRuleAddOnce',
+			'openUpcomingPage');
 	}
 
 	/* An ajax call runs its function and exits here */
@@ -54,9 +56,9 @@
 	// takes the series title (see openSeries). Rules follows it, so it comes after
 	// Recordings or the series tab, whichever is showing.
 	if ($fullUI) {
-		$pageTitles = array('Dashboard', 'Recordings', '', 'Rules', '.', '.');
-		$pageTips = array('', '', '', '', 'Diagnostics', 'Settings');
-		$pageNames = array('dashboard_page', 'recorded_page', 'series_page', 'rules_page', 'diagnostics_page', 'settings_page');
+		$pageTitles = array('Dashboard', 'Recordings', '', 'Rules', 'Upcoming', '.', '.');
+		$pageTips = array('', '', '', '', '', 'Diagnostics', 'Settings');
+		$pageNames = array('dashboard_page', 'recorded_page', 'series_page', 'rules_page', 'upcoming_page', 'diagnostics_page', 'settings_page');
 	} else {
 		$pageTitles = array('Dashboard', '.', '.');
 		$pageTips = array('', 'Diagnostics', 'Settings');

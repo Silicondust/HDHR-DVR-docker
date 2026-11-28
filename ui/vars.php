@@ -28,6 +28,8 @@ final class DVRUI_Vars
 	const DVRUI_sportsEndPadding = 1800; // seconds - end padding for sports (games run over)
 	const DVRUI_newRuleRecord = 'all';   // all, recent (current season) or new (new episodes only)
 	const DVRUI_newRulePriority = 'lowest'; // lowest or highest - where a new rule goes
+	const DVRUI_liveTvTuners = 1;      // Upcoming page: tuners to leave free for live TV - more recordings than the rest is a possible conflict
+	const DVRUI_backToBackTuners = false; // Upcoming page: back-to-back recordings on a channel each take a tuner (off: they share one)
 	const DVRUI_apiCacheSecs = 30;     // seconds to reuse SiliconDust server (api.hdhomerun.com) answers - 0 is off
 	const DVRUI_Settings = "/HDHomeRunDVR/data/dvrui_settings.json";
 	const DVRUI_TZ      ='';

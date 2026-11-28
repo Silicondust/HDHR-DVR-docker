@@ -2930,3 +2930,285 @@ h4.nr_series_title {
   flex: 1;
   min-height: 0;
 }
+
+/* Upcoming page - the header and the chart stay, the day picked scrolls below them */
+#upcoming_page {
+  position: relative;
+  padding: 0;
+  width: 100%;
+}
+#page > #upcoming_page {
+  overflow: hidden;
+}
+#upcoming_content {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+#upcoming_box {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+#upcoming_box > * {
+  flex: none;
+}
+#upcoming_box > #upcoming_scroller {
+  flex: 1;
+  min-height: 0;
+}
+#upcoming_header {
+  color: white;
+  background: #1e2a3c;
+  margin: 10px 5px 5px 5px;
+  padding: 8px 15px;
+  border: solid 1px #111;
+  box-shadow: 2px 2px 2px #000;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+}
+.upcoming_header_text {
+  flex: 1;
+  min-width: 0;
+}
+.upcoming_legend {
+  flex: none;
+  font-size: 0.85em;
+  color: #BBB;
+  white-space: nowrap;
+}
+.upcoming_legend .up_key {
+  margin-left: 12px;
+}
+.upcoming_warning {
+  margin: 0 5px;
+}
+/* a coloured square - the key, and the Recording column */
+.up_key {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  margin-right: 6px;
+  vertical-align: middle;
+}
+.up_will {
+  background: #4a90d9;
+}
+.up_possible {
+  background: #f08c28;
+}
+.up_likely {
+  background: #d9443a;
+}
+
+/* the chart - a stacked bar for each day: will record, then possible and likely conflicts on top */
+#upcoming_chart {
+  display: flex;
+  gap: 4px;
+  margin: 5px 5px 0 5px;
+  padding: 8px 10px 6px 10px;
+  background: #172131;
+  border: solid 1px #111;
+  border-radius: 4px;
+}
+.up_day {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 4px 2px;
+  background: none;
+  border: solid 1px transparent;
+  border-radius: 4px;
+  color: #DDD;
+  cursor: pointer;
+  font: inherit;
+}
+.up_day:hover {
+  background: #1e2a3c;
+}
+.up_day.up_selected {
+  background: #22324a;
+  border-color: #5577a0;
+}
+.up_day:focus-visible {
+  outline: solid 2px #96D0F7;
+  outline-offset: 1px;
+}
+.up_count {
+  height: 1.2em;
+  font-size: 0.8em;
+  color: #BBB;
+  text-align: center;
+}
+.up_bar {
+  height: 110px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+}
+.up_seg {
+  width: 70%;
+  max-width: 36px;
+  min-height: 2px;
+}
+.up_seg:first-child {
+  border-radius: 3px 3px 0 0;
+}
+.up_label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-top: 4px;
+  font-size: 0.8em;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+.up_dayname {
+  font-weight: bold;
+}
+.up_date {
+  color: #BBB;
+}
+.up_today .up_dayname {
+  color: #96D0F7;
+}
+/* the numbers for a day, over the top of its bar (inside the chart, so the page
+ * never clips it) on mouse over (or when it has the focus) */
+.up_tip {
+  display: none;
+  position: absolute;
+  top: 1.6em;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 5;
+  padding: 6px 10px;
+  background: #0e1520;
+  border: solid 1px #5577a0;
+  border-radius: 4px;
+  box-shadow: 2px 2px 4px #000;
+  color: #DDD;
+  font-size: 0.85em;
+  text-align: left;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.up_day:first-child .up_tip {
+  left: 0;
+  transform: none;
+}
+.up_day:last-child .up_tip {
+  left: auto;
+  right: 0;
+  transform: none;
+}
+.up_day:hover .up_tip,
+.up_day:focus-visible .up_tip {
+  display: block;
+}
+
+/* the day picked */
+#upcoming_days {
+  padding: 5px 10px 10px 5px;
+}
+.up_detail_title {
+  color: white;
+  margin: 6px 0 6px 0;
+}
+.up_list {
+  max-height: none;
+  overflow: visible;
+}
+.up_list th {
+  position: static;
+}
+.up_list td.re_ep b {
+  font-weight: bold;
+  color: white;
+}
+.up_episode {
+  color: #BBB;
+}
+.up_list td.up_status {
+  white-space: nowrap;
+}
+/* won't record - greyed out */
+.up_list tr.up_wont td,
+.up_list tr.up_wont td.re_ep b,
+.up_list tr.up_wont .up_episode {
+  color: #77818f;
+}
+.up_conflicts_title {
+  color: #BBB;
+  font-size: 0.85em;
+  margin: 12px 0 4px 0;
+}
+.up_period {
+  margin-bottom: 8px;
+  padding: 6px 10px;
+  background: #172131;
+  border-left: solid 4px #f08c28;
+  border-radius: 4px;
+  color: #DDD;
+  font-size: 0.9em;
+}
+.up_period.up_period_likely {
+  border-left-color: #d9443a;
+}
+.up_period_head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  align-items: baseline;
+}
+.up_period_time {
+  font-weight: bold;
+  color: white;
+}
+.up_period_level {
+  color: #f08c28;
+}
+.up_period_likely .up_period_level {
+  color: #ef6b61;
+}
+.up_period_note {
+  color: #BBB;
+  margin: 2px 0 4px 0;
+}
+.up_period ul {
+  margin-left: 18px;
+}
+.up_period_ep_time {
+  color: #BBB;
+  font-variant-numeric: tabular-nums;
+}
+/* phones - the dates under the day names would be too narrow */
+@media (max-width: 600px) {
+  #upcoming_chart {
+    gap: 1px;
+    padding: 6px 4px;
+  }
+  .up_date {
+    display: none;
+  }
+  .up_bar {
+    height: 80px;
+  }
+  .up_list td.up_status {
+    white-space: normal;
+  }
+}
+/* the most tuners needed at once that day, after the count */
+.up_peak {
+  color: #8a95a5;
+}
+.up_settings_link {
+  color: #96D0F7;
+}
