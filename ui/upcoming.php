@@ -196,7 +196,7 @@
 	 * What will record over the next 14 days, and the conflicts.
 	 * Returns array(
 	 *   'Days' => list of array('Start' => midnight, 'Airings' => list, 'Periods' => list,
-	 *       'Peak' => the most tuners needed at once),
+	 *       'Peak' => the most tuners needed at once, 'Busiest' => when (see upcomingDayBusy)),
 	 *   'Airings' => every airing in the 14 days, soonest first - array(
 	 *       'Episode' => the guide airing, 'Status' => will, recorded, earlier, nomatch or other,
 	 *       'Why' => words for a status that won't record, 'From'/'To' => the time a tuner is
@@ -290,12 +290,12 @@
 		});
 
 		$periods = $tuners > 0 ? upcomingConflicts($airings, $tuners, $reserve, $backToBack) : array();
-		$peaks = upcomingDayPeaks($airings, $backToBack, $dayStarts);
+		$busy = upcomingDayBusy($airings, $backToBack, $dayStarts);
 
 		$days = array();
 		for ($d = 0; $d < UPCOMING_DAYS; $d++) {
 			$days[$d] = array('Start' => $dayStarts[$d], 'Airings' => array(), 'Periods' => array(),
-				'Peak' => $peaks[$d]);
+				'Peak' => $busy[$d]['Peak'], 'Busiest' => $busy[$d]['Busiest']);
 		}
 		$dayOf = function($time) use ($dayStarts) {
 			for ($d = UPCOMING_DAYS - 1; $d > 0; $d--) {
@@ -377,30 +377,82 @@
 	}
 
 	/*
-	 * The most tuners the recordings need at once on each day - $dayStarts are the
-	 * midnights (one more than the days, the last ends the last day). A recording
-	 * that runs past midnight counts on both days.
+	 * How busy the tuners are. Each airing that will record gets 'Tuners' - the most
+	 * tuners in use at once while it records (itself included). Each day gets
+	 * array('Peak' => the most tuners in use at once, 'Busiest' => list of
+	 * array('From', 'To', 'Airings' => indexes) - the times the peak is reached).
+	 * $dayStarts are the midnights (one more than the days, the last ends the last
+	 * day). A recording that runs past midnight counts on both days.
 	 */
-	function upcomingDayPeaks($airings, $backToBack, $dayStarts) {
+	function upcomingDayBusy(&$airings, $backToBack, $dayStarts) {
 		$days = count($dayStarts) - 1;
-		$peaks = array_fill(0, $days, 0);
-		$events = upcomingTunerEvents(upcomingTunerUses($airings, $backToBack));
-		$count = 0;
+		$uses = upcomingTunerUses($airings, $backToBack);
+		$events = upcomingTunerEvents($uses);
+
+		// the stretches between events, with the uses active in each
+		$segments = array();
+		$active = array();
 		foreach ($events as $n => $event) {
-			$count += $event[1];
-			if ($count <= 0 || !isset($events[$n + 1])) {
-				continue;
+			if ($event[1] > 0) {
+				$active[$event[2]] = true;
+			} else {
+				unset($active[$event[2]]);
 			}
-			// $count tuners from this event to the next
-			$from = $event[0];
-			$to = $events[$n + 1][0];
+			if (count($active) && isset($events[$n + 1]) && $events[$n + 1][0] > $event[0]) {
+				$segments[] = array($event[0], $events[$n + 1][0], array_keys($active));
+			}
+		}
+
+		foreach ($airings as $i => $airing) {
+			$airings[$i]['Tuners'] = 0;
+		}
+		$busy = array();
+		for ($d = 0; $d < $days; $d++) {
+			$busy[$d] = array('Peak' => 0, 'Busiest' => array());
+		}
+		foreach ($segments as $seg) {
+			$count = count($seg[2]);
+			foreach ($seg[2] as $u) {
+				foreach ($uses[$u][2] as $i) {
+					if ($airings[$i]['From'] < $seg[1] && $airings[$i]['To'] > $seg[0]) {
+						$airings[$i]['Tuners'] = max($airings[$i]['Tuners'], $count);
+					}
+				}
+			}
 			for ($d = 0; $d < $days; $d++) {
-				if ($from < $dayStarts[$d + 1] && $to > $dayStarts[$d] && $to > $from) {
-					$peaks[$d] = max($peaks[$d], $count);
+				if ($seg[0] >= $dayStarts[$d + 1] || $seg[1] <= $dayStarts[$d]) {
+					continue;
+				}
+				if ($count > $busy[$d]['Peak']) {
+					$busy[$d] = array('Peak' => $count, 'Busiest' => array());
+				}
+				if ($count < $busy[$d]['Peak']) {
+					continue;
+				}
+				// the recordings in this stretch, joined to the last stretch when it carries on from it
+				$list = array();
+				foreach ($seg[2] as $u) {
+					foreach ($uses[$u][2] as $i) {
+						if ($airings[$i]['From'] < $seg[1] && $airings[$i]['To'] > $seg[0]) {
+							$list[] = $i;
+						}
+					}
+				}
+				$last = count($busy[$d]['Busiest']) - 1;
+				if ($last >= 0 && $busy[$d]['Busiest'][$last]['To'] == $seg[0]) {
+					$busy[$d]['Busiest'][$last]['To'] = $seg[1];
+					$busy[$d]['Busiest'][$last]['Airings'] = array_values(array_unique(array_merge($busy[$d]['Busiest'][$last]['Airings'], $list)));
+				} else {
+					$busy[$d]['Busiest'][] = array('From' => $seg[0], 'To' => $seg[1], 'Airings' => $list);
 				}
 			}
 		}
-		return $peaks;
+		foreach ($busy as $d => $b) {
+			foreach ($b['Busiest'] as $p => $period) {
+				sort($busy[$d]['Busiest'][$p]['Airings']);
+			}
+		}
+		return $busy;
 	}
 
 	// the starts and ends of the tuner uses, in time order - an end before a start at the same time
@@ -577,10 +629,32 @@
 		if (count($day['Airings']) == 0) {
 			$h .= "<p class='re_note'>Nothing the rules record airs this day.</p>";
 		} else {
+			// when the most tuners are in use (from 2) - those recordings are outlined in the list
+			$busyRows = array();
+			if ($day['Peak'] >= 2) {
+				$times = array();
+				$level = 'will';   // the worst of them - the colour of the line
+				foreach ($day['Busiest'] as $period) {
+					$names = array();
+					foreach ($period['Airings'] as $i) {
+						$busyRows[$i] = true;
+						$rowLevel = $sched['Airings'][$i]['Level'];
+						if ($rowLevel == 'likely' || ($rowLevel == 'possible' && $level == 'will')) {
+							$level = $rowLevel;
+						}
+						$names[] = rulesText($sched['Airings'][$i]['Episode'], 'Title');
+					}
+					$times[] = "<span class='up_busy_time'>" . htmlspecialchars(upcomingSpan($period['From'], $period['To'])) . "</span> "
+						. htmlspecialchars(implode(', ', array_unique($names)));
+				}
+				$h .= "<p class='up_busy up_busy_" . $level . "'><span class='up_busy_count'>" . $day['Peak'] . ($tuners > 0 ? ' of ' . $tuners : '')
+					. " tuners in use</span> " . implode(' &middot; ', $times) . " <span class='re_dim'>(outlined below)</span></p>";
+			}
 			$h .= "<div class='re_upcoming_list up_list'><table><thead><tr><th>Time</th><th>Channel</th><th>Show</th>"
+				. "<th class='up_tuners' title='The most tuners in use while it records (with the padding), itself included'>Tuners</th>"
 				. "<th>Recording</th></tr></thead><tbody>";
 			foreach ($day['Airings'] as $i) {
-				$h .= upcomingAiringRow($sched['Airings'][$i]);
+				$h .= upcomingAiringRow($sched['Airings'][$i], isset($busyRows[$i]));
 			}
 			$h .= "</tbody></table></div>";
 		}
@@ -617,7 +691,8 @@
 		return $h . "</div>";
 	}
 
-	function upcomingAiringRow($airing) {
+	// $busy - one of the recordings when the most tuners are in use that day
+	function upcomingAiringRow($airing, $busy = false) {
 		$e = $airing['Episode'];
 		$will = $airing['Status'] == 'will';
 		if ($will) {
@@ -629,17 +704,30 @@
 			$cell = htmlspecialchars($airing['Why']);
 		}
 		$episode = trim(rulesText($e, 'EpisodeNumber') . ' ' . rulesText($e, 'EpisodeTitle'));
-		return "<tr class='" . ($will ? 'up_row' : 'up_row up_wont') . "'>"
+		$image = rulesText($e, 'ImageURL');
+		return "<tr class='up_row" . ($will ? '' : ' up_wont') . ($busy ? ' up_busy_row up_busy_' . ($airing['Level'] != '' ? $airing['Level'] : 'will') : '') . "'>"
 			. "<td class='re_when'>" . htmlspecialchars(upcomingSpan((int)rulesText($e, 'StartTime'), (int)rulesText($e, 'EndTime'))) . "</td>"
-			. "<td class='re_ch'>" . htmlspecialchars(upcomingChannelName($e)) . "</td>"
-			. "<td class='re_ep'><b>" . htmlspecialchars(rulesText($e, 'Title')) . "</b>"
-			. ($episode != '' ? " <span class='up_episode'>" . htmlspecialchars($episode) . "</span>" : '') . "</td>"
+			. "<td class='re_ch'><div class='up_channel'>" . upcomingChannelLogo($e)
+			. "<span>" . htmlspecialchars(upcomingChannelName($e)) . "</span></div></td>"
+			. "<td class='re_ep'><div class='up_show'><img class='nr_thumb' loading='lazy' alt='' src='"
+			. htmlspecialchars($image != '' ? $image : './images/no-preview.png', ENT_QUOTES) . "'"
+			. " onerror=\"this.onerror=null;this.src='./images/no-preview.png';\"/><span><b>" . htmlspecialchars(rulesText($e, 'Title')) . "</b>"
+			. ($episode != '' ? " <span class='up_episode'>" . htmlspecialchars($episode) . "</span>" : '') . "</span></div></td>"
+			. "<td class='up_tuners'>" . ($will && $airing['Tuners'] > 0 ? $airing['Tuners'] : '') . "</td>"
 			. "<td class='up_status'>" . $cell . "</td></tr>";
 	}
 
 	function upcomingShowName($e) {
 		$episode = trim(rulesText($e, 'EpisodeNumber') . ' ' . rulesText($e, 'EpisodeTitle'));
 		return rulesText($e, 'Title') . ($episode != '' ? ' - ' . $episode : '');
+	}
+
+	// the channel logo from the guide, in a box the same size for every line (empty
+	// when there is no logo, or it does not load) so the channel names line up
+	function upcomingChannelLogo($e) {
+		$logo = rulesText($e, 'ChannelImageURL');
+		return "<span class='up_ch_logo'>" . ($logo != '' ? "<img loading='lazy' alt='' src='" . htmlspecialchars($logo, ENT_QUOTES) . "'"
+			. " onerror=\"this.style.display='none'\"/>" : '') . "</span>";
 	}
 
 	function upcomingChannelName($e) {

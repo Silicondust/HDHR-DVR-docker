@@ -3221,3 +3221,86 @@ h4.nr_series_title {
   background: #dbe4ef;
   color: black;
 }
+/* Upcoming day - the show's thumbnail (the size of the New Rule search results) by its name */
+.up_show {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.up_list td {
+  vertical-align: middle;
+}
+.up_list .up_tuners {
+  width: 1%;
+  text-align: center;
+  white-space: nowrap;
+}
+.up_list tr.up_wont .nr_thumb {
+  opacity: 0.45;
+}
+/* when the most tuners are in use - the line above the list, and those recordings
+ * outlined, in the colours of the chart: will record (blue), possible conflict
+ * (orange), likely conflict (red) - the line takes the worst of them */
+.up_busy_will { --busy: #4a90d9; --busy-bg: #1c2a3d; }
+.up_busy_possible { --busy: #f08c28; --busy-bg: #33261a; }
+.up_busy_likely { --busy: #d9443a; --busy-bg: #35201f; }
+.up_busy {
+  margin: 0 0 6px 0;
+  color: #DDD;
+  font-size: 0.9em;
+}
+.up_busy_count {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 1px 8px;
+  border: solid 1px var(--busy);
+  border-radius: 10px;
+  color: var(--busy);
+}
+.up_busy_likely .up_busy_count {
+  color: #ef6b61;
+}
+.up_busy_time {
+  font-weight: bold;
+  color: white;
+}
+.up_list tr.up_busy_row td {
+  background: var(--busy-bg);
+  border-top: solid 1px var(--busy);
+  border-bottom: solid 1px var(--busy);
+}
+.up_list tr.up_busy_row td:first-child {
+  border-left: solid 3px var(--busy);
+}
+.up_list tr.up_busy_row td:last-child {
+  border-right: solid 1px var(--busy);
+}
+.up_list tr.up_busy_row td.up_tuners {
+  color: var(--busy);
+  font-weight: bold;
+}
+.up_list tr.up_busy_likely td.up_tuners {
+  color: #ef6b61;
+}
+/* the channel logo, in a box the same size on every line so the names line up */
+.up_channel {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.up_ch_logo {
+  flex: none;
+  width: 44px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.up_ch_logo img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+.up_list tr.up_wont .up_ch_logo img {
+  opacity: 0.45;
+}
