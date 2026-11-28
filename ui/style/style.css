@@ -2012,6 +2012,7 @@ html {
 #diagnostics_main[data-show="tuners"] .diag_section[data-section="tuners"],
 #diagnostics_main[data-show="engines"] .diag_section[data-section="engines"],
 #diagnostics_main[data-show="account"] .diag_section[data-section="account"],
+#diagnostics_main[data-show="rules"] .diag_section[data-section="rules"],
 #diagnostics_main[data-show="series"] .diag_section[data-section="series"],
 #diagnostics_main[data-show="recordings"] .diag_section[data-section="recordings"] {
   display: block;

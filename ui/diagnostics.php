@@ -38,6 +38,7 @@
 		$htmlStr .= diagSection('tuners', getTunersDiag($hdhr));
 		$htmlStr .= diagSection('engines', getEnginesDiag($hdhr));
 		$htmlStr .= diagSection('account', getAccountDiag($hdhr));
+		$htmlStr .= diagSection('rules', getRulesDiag($hdhr));
 		$htmlStr .= diagSection('series', getSeriesDiag($hdhr));
 		$htmlStr .= diagSection('recordings', getRecordingsDiag($hdhr));
 
@@ -356,6 +357,37 @@
   		$htmlStr .= 'stream returned = ' . $json . '<br/>';
 		}
 		return $htmlStr;
+  }
+
+  /* The recording rules of the account (api/recording_rules for the DeviceAuth of
+   * every tuner), as the SiliconDust servers send them - one field per line */
+  function getRulesDiag($hdhr) {
+  	$htmlStr =  "---------- HDHR Recording Rules ---------------------------------------------------<br/>";
+  	$auth = '';
+  	for ($i = 0; $i < $hdhr->device_count(); $i++) {
+  		$deviceAuth = $hdhr->get_device_auth($i);
+  		if ($deviceAuth != '' && $deviceAuth != '??') {
+  			$auth .= $deviceAuth;
+  		}
+  	}
+  	$url = DVRUI_Vars::DVRUI_apiurl . 'api/recording_rules';
+  	if ($auth == '') {
+  		return $htmlStr . 'Rules URL = ' . htmlspecialchars($url) . '<br/>No tuner DeviceAuth - the rules can not be fetched<br/>';
+  	}
+  	$url .= '?DeviceAuth=' . urlencode($auth);
+  	$htmlStr .= 'Rules URL = ' . htmlspecialchars($url) . '<br/>';
+  	$answer = dvruiFetchUrls(array(0 => $url), 1);
+  	list($code, $json) = $answer[0];
+  	$htmlStr .= 'HTTP status = ' . $code . '<br/>';
+  	$rules = is_string($json) ? json_decode($json, true) : null;
+  	if (!is_array($rules)) {
+  		return $htmlStr . 'Returned = ' . htmlspecialchars(is_string($json) ? $json : 'nothing') . '<br/>';
+  	}
+  	$htmlStr .= 'Rules count = ' . count($rules) . '<br/><br/>';
+  	foreach (array_values($rules) as $i => $rule) {
+  		$htmlStr .= 'rule(' . $i . ')<br/>' . formatDiagBlock($rule) . '<br/>';
+  	}
+  	return $htmlStr;
   }
 
   function getSeriesDiag($hdhr) {
