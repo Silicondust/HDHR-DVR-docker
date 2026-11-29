@@ -21,6 +21,13 @@
 		return $cache[$name];
 	}
 
+	/* the UI version and when the file last changed (3.7.0-1764428400) - added to a
+	 * stylesheet or script link so browsers don't keep an old copy after an update */
+	function dvruiAssetVersion($file) {
+		$time = @filemtime($file);
+		return rawurlencode(DVRUI_Vars::DVRUI_version . ($time ? '-' . $time : ''));
+	}
+
 	/*
 	 * A list that scrolls up and down with no scrollbar - arrow overlays at the top
 	 * and bottom page through it, each shown only when there's more that way

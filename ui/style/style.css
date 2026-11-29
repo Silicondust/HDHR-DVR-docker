@@ -3523,3 +3523,13 @@ h4.nr_series_title {
     flex: 1 1 100%;
   }
 }
+/* the Silicondust link in the copyright */
+#logo_copyright a {
+  color: white;
+  text-decoration: none;
+}
+#logo_copyright a:hover,
+#logo_copyright a:focus-visible {
+  text-decoration: underline;
+  outline: none;
+}

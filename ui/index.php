@@ -105,6 +105,10 @@
 	error_log( "Build Index Page - header" );
 	$header = dvruiTemplate('header.html');
 	$pagecontent = str_replace('[[pagetitle]]',$pageName,$header);
+	// the version (and when the file changed) on the stylesheet and script links, so a
+	// browser fetches them again after an update instead of using its old copies
+	$pagecontent = str_replace('[[css-version]]', dvruiAssetVersion('style/style.css'), $pagecontent);
+	$pagecontent = str_replace('[[js-version]]', dvruiAssetVersion('scripts/hdhomerundvr_ui.js'), $pagecontent);
 
 	// --- Build Body ---
 	error_log( "Build Index Page - body" );
