@@ -287,17 +287,24 @@ update_user() {
     fi
 }
 
-# Check the UI Port env setting
-# If set - then update NGinx to run on that port
+# Check the UI Port env setting - NGinx listens on DVRUI_PORT, or 80 if it isn't set.
+# The NGinx config is kept in /dvrdata, so this sets the port it has now (whatever
+# an earlier start set it to), not just the default's 80 - so changing or removing
+# DVRUI_PORT later takes effect
 update_nginx_port() {
-    if [[ ! -z "${DVRUI_PORT}" ]] ; then
-        echo "INFO: Updating the NGINX Port for UI to ${DVRUI_PORT}"
-        ${CMD_SED} -i "s|listen 80 default_server|listen ${DVRUI_PORT} default_server|g" ${NGINX_SRV_CONF}
+    UI_PORT=80
+    if [ -n "${DVRUI_PORT}" ] ; then
+        if echo "${DVRUI_PORT}" | grep -Eq '^[0-9]+$' && [ "${DVRUI_PORT}" -ge 1 ] && [ "${DVRUI_PORT}" -le 65535 ] ; then
+            UI_PORT=${DVRUI_PORT}
+            echo "INFO: Updating the NGINX Port for UI to ${UI_PORT}"
+        else
+            echo "ERROR: DVRUI_PORT [${DVRUI_PORT}] is not a port number (1-65535) - using 80"
+        fi
     else
         echo "WARN: NGINX Port for the UI will default to 80"
         echo "  please set DVRUI_PORT to free port number if you need to run something else on 80"
     fi
-
+    ${CMD_SED} -i -E "s|listen[[:space:]]+[0-9]+([[:space:]]+default_server)|listen ${UI_PORT}\1|g" ${NGINX_SRV_CONF}
 }
 
 # Check the UI Timezone env setting
