@@ -279,11 +279,57 @@ $.each(['getLogFile', 'updateServerConfig', 'openDashboard', 'openDiagnosticsPag
 	'moveRulePage', 'deleteRulePage', 'openRuleEditor', 'saveRulePage',
 	'newRuleOpen', 'newRuleSearch', 'newRuleSeries', 'newRuleAdd', 'newRuleAddOnce',
 	'openUpcomingPage', 'checkEngineUpdate', 'updateEngine', 'engineVersion', 'openSettingsPage', 'saveSetting',
-	'clearApiCache'], function(i, fn) {
+	'clearApiCache', 'openReleaseNotes'], function(i, fn) {
 	window[fn] = function() {
 		return dvruiCall(fn, Array.prototype.slice.call(arguments));
 	};
 });
+
+/* Release notes - shown the first time this browser opens a new version of the UI.
+ * The cookie keeps the last version shown (for a year); openReleaseNotes sends back
+ * the notes of every version after it, or nothing if there's nothing new. The
+ * version in the header shows this version's notes again. */
+var DVRUI_SEEN_COOKIE = 'dvrui_seen_version';
+
+function uiVersion() {
+	var el = document.getElementById('ui_version');
+	return el ? el.getAttribute('data-version') : '';
+}
+
+function seenVersion() {
+	var m = document.cookie.match(new RegExp('(?:^|;\\s*)' + DVRUI_SEEN_COOKIE + '=([^;]*)'));
+	return m ? decodeURIComponent(m[1]) : '';
+}
+
+function checkReleaseNotes() {
+	var version = uiVersion();
+	var since = seenVersion();
+	if (version == '' || since == version) {
+		return;
+	}
+	openReleaseNotes(since).done(function(reply) {
+		if (reply && reply.ok) {
+			document.cookie = DVRUI_SEEN_COOKIE + '=' + encodeURIComponent(version)
+				+ '; max-age=' + (365 * 24 * 3600) + '; path=/; SameSite=Lax';
+		}
+	});
+}
+
+function showReleaseNotes() {
+	openReleaseNotes('');
+}
+
+function closeReleaseNotes() {
+	document.getElementById('release_notes_dialog').innerHTML = '';
+}
+
+document.addEventListener('keydown', function(evt) {
+	if (evt.key == 'Escape' && document.getElementById('release_notes')) {
+		closeReleaseNotes();
+	}
+});
+
+$(checkReleaseNotes);
 
 // Page currently shown, and whether the Recorded series have been fetched yet
 var activeTab = '';

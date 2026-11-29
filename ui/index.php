@@ -23,10 +23,11 @@
 	require_once("series.php");
 	require_once("rules.php");
 	require_once("upcoming.php");
+	require_once("releasenotes.php");
 
 	/* The PHP functions the page can call (see dvruiCall in hdhomerundvr_ui.js) */
 	$exported = array('getLogFile', 'updateServerConfig', 'openDashboard', 'openDiagnosticsPage',
-		'checkEngineUpdate', 'updateEngine', 'engineVersion', 'openSettingsPage', 'saveSetting', 'clearApiCache', 'dvrStatus');
+		'checkEngineUpdate', 'updateEngine', 'engineVersion', 'openSettingsPage', 'saveSetting', 'clearApiCache', 'dvrStatus', 'openReleaseNotes');
 	// The Recordings and series pages (and their actions) are only in the full UI -
 	// DVRUI_ENABLE=minimal is the Dashboard and Diagnostics. Functions that aren't
 	// exported can't be called, so they aren't just hidden.
@@ -92,7 +93,11 @@
 	// --- Build Page Here ---
 	error_log( "Build Index Page - get version" );
 	$pageName = DVRUI_Vars::DVRUI_name;
-	$UIVersion = "Version:" . DVRUI_Vars::DVRUI_version;
+	// the version opens its release notes - and tells the page which version it is,
+	// so it can show them the first time this browser sees it (see checkReleaseNotes)
+	$UIVersion = "<button type='button' id='ui_version' class='version_link' data-version='"
+		. htmlspecialchars(DVRUI_Vars::DVRUI_version, ENT_QUOTES) . "' title='Release notes' onclick='showReleaseNotes()'>"
+		. "Version:" . htmlspecialchars(DVRUI_Vars::DVRUI_version) . "</button>";
 	$DVRVersion = "Record Engine Version: <i id='dvr_engine_version'>" . htmlspecialchars($DVRBinVersion) . "</i>";
 	$pagecontent = "";
 

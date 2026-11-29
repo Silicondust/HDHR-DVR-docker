@@ -3311,3 +3311,126 @@ h4.nr_series_title {
 .up_list tr.up_wont .up_ch_logo img {
   opacity: 0.45;
 }
+/* the version in the header - opens its release notes */
+#logo .version_link {
+  font: inherit;
+  color: white;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+#logo .version_link:hover,
+#logo .version_link:focus-visible {
+  text-decoration: underline;
+  outline: none;
+}
+/* Release notes - the first time a new version is opened (see releasenotes.php) */
+.modal_box.release_notes {
+  width: 680px;
+  max-width: calc(100vw - 40px);
+  max-height: calc(100vh - 60px);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+}
+.rn_ghcr {
+  flex: none;
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  line-height: 1.45;
+  color: #f3e3b5;
+  background: rgba(200, 150, 40, 0.15);
+  border: solid 1px #a07a2a;
+  border-radius: 6px;
+}
+.rn_ghcr strong {
+  color: #ffd977;
+}
+.release_notes code {
+  font-family: Consolas, Menlo, monospace;
+  font-size: 0.9em;
+  color: #e6edf5;
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 3px;
+  padding: 0 3px;
+}
+.release_notes a {
+  color: #8cc4ff;
+}
+.rn_notes {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  margin-bottom: 14px;
+  padding-right: 6px;
+  line-height: 1.45;
+  color: #DDD;
+}
+.rn_notes h3,
+.rn_notes h4,
+.rn_notes h5,
+.rn_notes h6 {
+  color: white;
+  text-shadow: none;
+  margin: 14px 0 6px 0;
+}
+.rn_notes h3 {
+  font-size: 1.15em;
+}
+.rn_notes h4 {
+  font-size: 1.05em;
+  border-bottom: solid 1px #3a4f6e;
+  padding-bottom: 3px;
+}
+.rn_notes h5 {
+  font-size: 0.95em;
+  color: #cfe0f5;
+}
+.rn_notes .rn_version:first-child > :first-child {
+  margin-top: 0;
+}
+.rn_notes h3.rn_version_title {
+  color: #8cc4ff;
+}
+.rn_notes p {
+  margin: 0 0 8px 0;
+}
+.rn_notes ul,
+.rn_notes ol {
+  margin: 0 0 8px 0;
+  padding-left: 22px;
+}
+.rn_notes li ul,
+.rn_notes li ol {
+  margin-bottom: 0;
+}
+.rn_notes pre {
+  margin: 0 0 8px 0;
+  padding: 6px 10px;
+  background: rgba(0, 0, 0, 0.3);
+  border-radius: 4px;
+  overflow-x: auto;
+}
+.rn_notes pre code {
+  background: none;
+  padding: 0;
+}
+.release_notes .modal_buttons {
+  flex: none;
+  align-items: center;
+}
+.release_notes .rn_all {
+  margin-right: auto;
+  font-size: 0.9em;
+}
+.rn_notes strong,
+.rn_notes b {
+  color: white;
+  background: none;
+  padding: 0;
+}
+.rn_notes {
+  scrollbar-color: #5577a0 #1a2433;
+  scrollbar-width: thin;
+}

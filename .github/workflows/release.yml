@@ -55,6 +55,11 @@ jobs:
             echo "::error::DVRUI_version in ui/vars.php is not $version"
             exit 1
           fi
+          # the UI shows these the first time it's opened after an update
+          if [ ! -s "ui/release_notes/$version.md" ]; then
+            echo "::error::ui/release_notes/$version.md is missing - add the release notes"
+            exit 1
+          fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Image tags
