@@ -344,6 +344,68 @@ function changeSetting(input)
 		openSettingsPage();
 	});
 }
+
+/* Settings sidebar - a button moves the page to its group of settings. While the
+ * page scrolls, the button of the group at the top is lit (settingsSpy). A group
+ * too near the end to reach the top stays lit after it is picked. */
+var settingsPicked = null;
+var settingsMoving = null;   // while a button's scroll runs - the picked group stays lit
+
+function settingsGoTo(button) {
+	var list = document.getElementById('settings_list');
+	var section = document.getElementById(button.getAttribute('data-section'));
+	if (!list || !section) {
+		return;
+	}
+	settingsLight(button.getAttribute('data-section'));
+	settingsPicked = button.getAttribute('data-section');
+	settingsMoving = setTimeout(function() { settingsMoving = null; }, 1000);
+	var top = section.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop;
+	list.scrollTo({top: Math.max(0, top - 8), behavior: 'smooth'});
+}
+
+function settingsLight(id) {
+	$('#settings_nav .diag_nav').each(function() {
+		var on = this.getAttribute('data-section') == id;
+		this.classList.toggle('active', on);
+		this.setAttribute('aria-current', on ? 'true' : 'false');
+	});
+}
+
+function settingsSpy() {
+	var list = document.getElementById('settings_list');
+	if (!list) {
+		return;
+	}
+	if (settingsMoving) {
+		// still scrolling to the group picked - wait until it stops
+		clearTimeout(settingsMoving);
+		settingsMoving = setTimeout(function() { settingsMoving = null; }, 150);
+		return;
+	}
+	var listTop = list.getBoundingClientRect().top;
+	var sections = list.querySelectorAll('.settings_section');
+	var atEnd = list.scrollTop >= list.scrollHeight - list.clientHeight - 2;
+	if (atEnd && settingsPicked) {
+		// at the bottom - the group picked, if it is in view
+		var picked = document.getElementById(settingsPicked);
+		if (picked && picked.getBoundingClientRect().top < listTop + list.clientHeight) {
+			settingsLight(settingsPicked);
+			return;
+		}
+	}
+	settingsPicked = atEnd ? settingsPicked : null;
+	var current = sections.length ? sections[0].id : '';
+	for (var i = 0; i < sections.length; i++) {
+		if (sections[i].getBoundingClientRect().top - listTop <= 20) {
+			current = sections[i].id;
+		}
+	}
+	if (current) {
+		settingsLight(current);
+	}
+}
+
 var rulesLoaded = false;
 
 /* Diagnostics - the sidebar shows one section in the pane, or all of them.

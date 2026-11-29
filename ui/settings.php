@@ -22,6 +22,7 @@
 		$result = ob_get_contents();
 		ob_end_clean();
 		$tab->setHtml("settings_box", $html);
+		$tab->setHtml("settings_nav", settingsNavHtml());
 		$tab->output($result);
 		return $tab->getString();
 	}
@@ -89,7 +90,7 @@
 			$groups[$def[0]][$name] = $def;
 		}
 		foreach ($groups as $group => $settings) {
-			$h .= "<div class='settings_section'><h4 class='settings_group_title'>" . htmlspecialchars($group) . "</h4>"
+			$h .= "<div class='settings_section' id='" . settingsSectionId($group) . "'><h4 class='settings_group_title'>" . htmlspecialchars($group) . "</h4>"
 				. "<div class='settings_group'>";
 			foreach ($settings as $name => $def) {
 				$id = 'setting_' . $name;
@@ -134,6 +135,43 @@
 		}
 		$h .= "<p class='settings_note'>Settings are saved in " . htmlspecialchars(dvruiSettingsFile())
 			. " and take effect on the next page or Reload.</p>";
+		return $h;
+	}
+
+	/* the id of a group's section, for the sidebar to move to */
+	function settingsSectionId($group) {
+		return 'settings_sec_' . trim(preg_replace('/[^a-z0-9]+/', '_', strtolower($group)), '_');
+	}
+
+	/*
+	 * The sidebar - a button for each group of settings (like the Diagnostics one),
+	 * which moves the page to that group (see settingsGoTo in the page's script)
+	 */
+	function settingsNavHtml() {
+		// short names and icons for the groups - a new group gets a gear
+		$known = array(
+			'Discovery' => array('Discovery', '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/>'),
+			'Recording Rule Defaults' => array('Rule Defaults', '<rect x="5" y="4" width="14" height="17" rx="1.5"/>'
+				. '<path d="M9 4V3h6v1M8.5 10l1.5 1.5L12.5 9M14 10.5h2M8.5 15.5l1.5 1.5 2.5-2.5M14 16h2"/>'),
+			'Upcoming' => array('Upcoming', '<rect x="3.5" y="5" width="17" height="15" rx="1.5"/>'
+				. '<path d="M3.5 10h17M8 3v4M16 3v4M7.5 14h2M11 14h2M14.5 14h2M7.5 17h2M11 17h2"/>'),
+			'Optimizations' => array('Optimize', '<path d="M13 3 5 13.5h6L10 21l8-10.5h-6z"/>'),
+		);
+		$gear = '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3'
+			. 'M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>';
+		$groups = array();
+		foreach (dvruiSettingsDefs() as $def) {
+			$groups[$def[0]] = true;
+		}
+		$h = '';
+		foreach (array_keys($groups) as $i => $group) {
+			$label = isset($known[$group]) ? $known[$group][0] : $group;
+			$icon = isset($known[$group]) ? $known[$group][1] : $gear;
+			$h .= "<button type='button' class='diag_nav" . ($i == 0 ? ' active' : '') . "' data-section='" . settingsSectionId($group) . "'"
+				. " title='" . htmlspecialchars($group, ENT_QUOTES) . "' aria-label='" . htmlspecialchars($group, ENT_QUOTES) . "'"
+				. " onclick='settingsGoTo(this)'><svg viewBox='0 0 24 24' aria-hidden='true'>" . $icon . "</svg>"
+				. "<span class='diag_nav_label'>" . htmlspecialchars($label) . "</span></button>";
+		}
 		return $h;
 	}
 ?>

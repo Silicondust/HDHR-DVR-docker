@@ -1917,7 +1917,8 @@ html {
   min-height: 0;
   display: flex;
 }
-#diagnostics_nav {
+#diagnostics_nav,
+#settings_nav {
   flex: none;
   width: 86px;
   padding: 6px 0;
@@ -2085,9 +2086,15 @@ html {
 #settings_content > #settings_bar {
   flex: none;
 }
-#settings_content > #settings_scroller {
+/* the sidebar (the Diagnostics look), with the settings scrolling beside it */
+#settings_content > #settings_main {
   flex: 1;
   min-height: 0;
+  display: flex;
+}
+#settings_main > #settings_scroller {
+  flex: 1;
+  min-width: 0;
 }
 #settings_bar {
   padding: 4px 10px;
