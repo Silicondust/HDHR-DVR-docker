@@ -4040,3 +4040,21 @@ table.tn_channels td.tn_onnow {
 .tn_badge.tn_rule {
   background: #a0342f;
 }
+/* a page or dialog that couldn't load - the reason, with Retry (see dvruiLoadFailed) */
+.dvrui_load_failed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  margin: 10px;
+  padding: 10px 14px;
+  color: #f3e3b5;
+  background: rgba(200, 150, 40, 0.15);
+  border: solid 1px #a07a2a;
+  border-radius: 6px;
+}
+.dvrui_load_failed p {
+  flex: 1 1 260px;
+  margin: 0;
+  line-height: 1.4;
+}

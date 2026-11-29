@@ -57,7 +57,7 @@ function dvruiCall(fn, args) {
 		data: {fn: fn, args: $.map(args, function(a) { return (a === undefined || a === null) ? '' : String(a); })}
 	}).done(function(reply) {
 		if (!reply || !reply.ok) {
-			dvruiCallFailed(fn, reply && reply.error ? reply.error : 'no reply');
+			dvruiCallFailed(fn, reply && reply.error ? reply.error : 'no reply', args);
 			return;
 		}
 		$.each(reply.html, function(id, html) {
@@ -72,12 +72,59 @@ function dvruiCall(fn, args) {
 		});
 	}).fail(function(xhr, status, err) {
 		var msg = (xhr.responseJSON && xhr.responseJSON.error) ? xhr.responseJSON.error : (err || status);
-		dvruiCallFailed(fn, msg + (xhr.status ? ' (HTTP ' + xhr.status + ')' : ''));
+		dvruiCallFailed(fn, msg + (xhr.status ? ' (HTTP ' + xhr.status + ')' : ''), args, xhr.status);
 	}).always(dvruiLoadingHide);
 }
 
-function dvruiCallFailed(fn, msg) {
+function dvruiCallFailed(fn, msg, args, httpStatus) {
 	dvruiToast('Request ' + fn + ' failed: ' + msg, 'error');
+	dvruiLoadFailed(fn, msg, args || [], httpStatus);
+}
+
+/* "Loading..." while a page or dialog waits for fn - if fn fails, it turns into
+ * the reason with a Retry button (dvruiLoadFailed) instead of loading for ever.
+ * closeFn (optional) adds a Close button - for a dialog or drop-down. */
+function dvruiLoadingHtml(fn, cls, closeFn) {
+	return "<p class='" + (cls || 'recorded_msg') + " dvrui_loading' data-fn='" + fn + "'"
+		+ (closeFn ? " data-close='" + closeFn + "'" : '') + ">Loading...</p>";
+}
+
+function dvruiLoadFailed(fn, msg, args, httpStatus) {
+	var waiting = document.querySelectorAll(".dvrui_loading[data-fn='" + fn + "']");
+	// 502/503/504 - nginx couldn't reach PHP, e.g. while the container restarts
+	var why = (httpStatus == 502 || httpStatus == 503 || httpStatus == 504)
+		? 'The DVR Manager didn\'t answer - it may be restarting. (' + msg + ')'
+		: 'Unable to load - ' + msg;
+	for (var i = 0; i < waiting.length; i++) {
+		(function(el) {
+			var box = document.createElement('div');
+			box.className = 'dvrui_load_failed';
+			var p = document.createElement('p');
+			p.textContent = why;
+			box.appendChild(p);
+			var retry = document.createElement('button');
+			retry.type = 'button';
+			retry.className = 'modal_button';
+			retry.textContent = 'Retry';
+			retry.onclick = function() {
+				var again = document.createElement('div');
+				again.innerHTML = dvruiLoadingHtml(fn, el.className.replace(/\s*dvrui_loading/, ''), el.getAttribute('data-close'));
+				box.parentNode.replaceChild(again.firstChild, box);
+				window[fn].apply(null, args);
+			};
+			box.appendChild(retry);
+			var closeFn = el.getAttribute('data-close');
+			if (closeFn && typeof window[closeFn] == 'function') {
+				var close = document.createElement('button');
+				close.type = 'button';
+				close.className = 'modal_button';
+				close.textContent = 'Close';
+				close.onclick = function() { window[closeFn](); };
+				box.appendChild(close);
+			}
+			el.parentNode.replaceChild(box, el);
+		})(waiting[i]);
+	}
 }
 
 /* ---------------------------------------------------------------------------
@@ -365,7 +412,7 @@ function loadTab(tabname, force) {
 		if (force || !rulesLoaded) {
 			rulesLoaded = true;
 			if (document.getElementById('rules_box').innerHTML == '') {
-				document.getElementById('rules_box').innerHTML = "<p class='recorded_msg'>Loading...</p>";
+				document.getElementById('rules_box').innerHTML = dvruiLoadingHtml('openRulesPage');
 			}
 			openRulesPage();
 		}
@@ -374,7 +421,7 @@ function loadTab(tabname, force) {
 		// every time it is shown - the server keeps the guide for an hour (or until the
 		// rules change), so this picks up rule and setting changes; Reload reads it again
 		if (document.getElementById('upcoming_box').innerHTML == '') {
-			document.getElementById('upcoming_box').innerHTML = "<p class='recorded_msg'>Loading...</p>";
+			document.getElementById('upcoming_box').innerHTML = dvruiLoadingHtml('openUpcomingPage');
 		}
 		openUpcomingPage(force ? '1' : '0');
 	}
@@ -925,7 +972,7 @@ function openTuner(evt, deviceId) {
 		close.onclick = closeTuner;
 		link.parentNode.appendChild(close);
 	}
-	document.getElementById('tuner_box').innerHTML = "<p class='recorded_msg'>Loading...</p>";
+	document.getElementById('tuner_box').innerHTML = dvruiLoadingHtml('openTunerPage');
 	openTab({currentTarget: link}, 'tuner_page');
 	openTunerPage(deviceId).done(tunerApplyLive);
 }
@@ -1056,7 +1103,7 @@ function openSeries(evt, img) {
 		close.onclick = closeSeries;
 		link.parentNode.appendChild(close);
 	}
-	document.getElementById('series_box').innerHTML = "<p class='recorded_msg'>Loading...</p>";
+	document.getElementById('series_box').innerHTML = dvruiLoadingHtml('openSeriesPage');
 	openTab({currentTarget: link}, 'series_page');
 	openSeriesPage(currentSeries.key, currentSeries.storageId);
 }
@@ -1362,7 +1409,7 @@ document.addEventListener('keydown', function(evt) {
  * of it, the current season, or single airings. It stays open until closed. */
 function newRule() {
 	document.getElementById('rules_dialog').innerHTML = "<div class='modal_overlay' id='rule_new'>"
-		+ "<div class='modal_box rule_editor'><p class='modal_message'>Loading...</p></div></div>";
+		+ "<div class='modal_box rule_editor'>" + dvruiLoadingHtml('openRuleEditor', 'modal_message', 'closeRuleEditor') + "</div></div>";
 	newRuleOpen().done(function() {
 		var search = document.getElementById('nr_search');
 		if (search) {
@@ -2035,7 +2082,7 @@ function toggleRecordPath() {
 	}
 	panel.hidden = false;
 	document.getElementById('RecordPath').setAttribute('aria-expanded', 'true');
-	panel.innerHTML = "<p class='rp_loading'>Loading...</p>";
+	panel.innerHTML = dvruiLoadingHtml('browseFolders', 'rp_loading', 'closeRecordPath');
 	browseFolders(document.getElementById('RecordPath').getAttribute('data-path'));
 }
 
