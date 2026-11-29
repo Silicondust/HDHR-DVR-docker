@@ -363,6 +363,7 @@ a.reload_page {
   text-overflow: ellipsis;
 }
 /* Series page - opened from a Recordings card image; its menu tab is hidden until then */
+ul.tabmenu li.tuner_page,
 ul.tabmenu li.series_page {
   display: none;
 }
@@ -385,6 +386,7 @@ ul.tabmenu li a.tablink.active + a.series_close:hover {
   background-color: #c0392b;
   color: white;
 }
+ul.tabmenu li a.tuner_page,
 ul.tabmenu li a.series_page {
   max-width: 250px;
   white-space: nowrap;
@@ -3735,4 +3737,254 @@ h4.nr_series_title {
 }
 .rp_actions .rp_volume {
   margin-right: auto;
+}
+/* Tuner page - opened from a tuner on the Dashboard (see tuner.php): the tuner and
+ * its tuners stay at the top, the channels scroll */
+#tuner_page {
+  position: relative;
+  padding: 0;
+  width: 100%;
+}
+#page > #tuner_page {
+  overflow: hidden;
+}
+#tuner_content {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+#tuner_box {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+#tuner_box > * {
+  flex: none;
+}
+#tuner_box > #tuner_scroller {
+  flex: 1;
+  min-height: 0;
+}
+#tuner_header {
+  display: flex;
+  align-items: flex-start;
+  gap: 18px;
+  margin: 10px 5px 5px 5px;
+  padding: 12px 16px;
+  color: #dbe4ef;
+  background: #1e2a3c;
+  border-radius: 8px;
+  box-shadow: 2px 2px 2px black;
+}
+.tn_image {
+  flex: none;
+  width: 150px;
+}
+.tn_about {
+  flex: 1;
+  min-width: 0;
+}
+.tn_name {
+  color: white;
+  text-shadow: none;
+  margin: 0 0 8px 0;
+}
+.tn_details {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr);
+  gap: 3px 14px;
+  margin: 0;
+  font-size: 0.9em;
+}
+.tn_details dt {
+  color: #8a95a5;
+}
+.tn_details dd {
+  margin: 0;
+  color: white;
+}
+.tn_details a {
+  color: #8cc4ff;
+}
+#tuner_live {
+  margin: 5px;
+}
+.tn_strip {
+  display: flex;
+  gap: 8px;
+}
+.tn_strip_none {
+  color: #e0a23a;
+  padding: 4px 6px;
+}
+.tn_tuner {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 8px 10px;
+  color: #dbe4ef;
+  background: #1e2a3c;
+  border: solid 1px #172131;
+  border-left: solid 4px #3a4a60;
+  border-radius: 6px;
+  font-size: 0.85em;
+}
+.tn_tuner.tn_busy {
+  border-left-color: #4f9fe0;
+}
+.tn_tuner_name {
+  color: #8a95a5;
+  font-size: 0.9em;
+}
+.tn_tuner_state {
+  color: white;
+  font-weight: bold;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin: 2px 0 4px 0;
+}
+.tn_idle .tn_tuner_state {
+  color: #8a95a5;
+  font-weight: normal;
+}
+.tn_tuner_meta {
+  color: #aab6c6;
+  margin: 2px 0;
+}
+.tn_tuner_sig {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 0;
+}
+.tn_sig_label {
+  width: 56px;
+  color: #8a95a5;
+}
+/* the 10-segment signal bar - all 10 lit for 100% */
+.tn_seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  white-space: nowrap;
+}
+.tn_seg i {
+  display: inline-block;
+  width: 6px;
+  height: 12px;
+  border-radius: 1px;
+  background: #3a4a60;
+}
+.tn_seg_good i.on {
+  background: #3fbf6f;
+}
+.tn_seg_fair i.on {
+  background: #e0a23a;
+}
+.tn_seg_poor i.on {
+  background: #d9534f;
+}
+.tn_seg b {
+  min-width: 38px;
+  margin-left: 4px;
+  font-weight: normal;
+  color: #aab6c6;
+  font-variant-numeric: tabular-nums;
+}
+#tuner_summary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
+  margin: 5px 10px 2px 10px;
+  color: #dbe4ef;
+  font-size: 0.9em;
+}
+.tn_summary_note {
+  color: #8a95a5;
+}
+#tuner_list {
+  padding: 0 10px 10px 5px;
+}
+table.tn_channels {
+  width: 100%;
+  border-collapse: collapse;
+  color: #dbe4ef;
+  font-size: 0.9em;
+}
+table.tn_channels th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  text-align: left;
+  font-weight: normal;
+  color: #8a95a5;
+  background: #172131;
+  padding: 6px 8px;
+  white-space: nowrap;
+}
+table.tn_channels td {
+  height: 22px;
+  padding: 3px 8px;
+  border-top: solid 1px #2c3b52;
+  white-space: nowrap;
+}
+table.tn_channels tbody tr:hover td {
+  background: #22314a;
+}
+table.tn_channels td.tn_chname {
+  color: white;
+  white-space: normal;
+}
+table.tn_channels td.tn_num {
+  font-variant-numeric: tabular-nums;
+}
+table.tn_channels .tn_logo {
+  width: 44px;
+  padding-right: 0;
+}
+.tn_logo img {
+  display: block;
+  width: 40px;
+  height: 20px;
+  object-fit: contain;
+}
+.tn_mux {
+  color: #aab6c6;
+}
+.tn_badge {
+  display: inline-block;
+  margin-right: 4px;
+  padding: 0 5px;
+  border-radius: 3px;
+  font-size: 0.8em;
+  line-height: 16px;
+  color: #dbe4ef;
+  background: #3a4f6e;
+}
+.tn_badge.tn_radio {
+  background: #5a4a7a;
+}
+.tn_badge.tn_fav {
+  color: #ffd977;
+  background: none;
+  padding: 0;
+  font-size: 1em;
+}
+.tn_badge.tn_drm {
+  background: #6e2a2e;
+}
+tr.tn_notfound td {
+  color: #8a95a5;
+}
+tr.tn_notfound .tn_status {
+  color: #e0a23a;
+}
+tr.tn_live td {
+  background: rgba(79, 159, 224, 0.12);
+}
+tr.tn_live .tn_status {
+  color: #8cc4ff;
+  font-weight: bold;
 }

@@ -279,7 +279,7 @@ $.each(['getLogFile', 'updateServerConfig', 'openDashboard', 'openDiagnosticsPag
 	'moveRulePage', 'deleteRulePage', 'openRuleEditor', 'saveRulePage',
 	'newRuleOpen', 'newRuleSearch', 'newRuleSeries', 'newRuleAdd', 'newRuleAddOnce',
 	'openUpcomingPage', 'checkEngineUpdate', 'updateEngine', 'engineVersion', 'openSettingsPage', 'saveSetting',
-	'clearApiCache', 'openReleaseNotes', 'browseFolders'], function(i, fn) {
+	'clearApiCache', 'openReleaseNotes', 'browseFolders', 'openTunerPage'], function(i, fn) {
 	window[fn] = function() {
 		return dvruiCall(fn, Array.prototype.slice.call(arguments));
 	};
@@ -345,6 +345,14 @@ function loadTab(tabname, force) {
 			recordedLoaded = true;
 			openRecordedPage();
 		}
+	}
+	if (tabname == 'tuner_page') {
+		// loaded by openTuner - Reload fetches the tuner again; the tuners strip
+		// refreshes while the page shows
+		if (force && currentTuner) {
+			openTunerPage(currentTuner).done(tunerApplyLive);
+		}
+		tunerStartPolling();
 	}
 	if (tabname == 'series_page') {
 		// loaded by openSeries - Reload fetches the same series again
@@ -887,6 +895,131 @@ $(function() {
 		}).observe(box, {childList: true});
 	}
 });
+
+/* Dashboard tuner (its image or channels) - open the Tuner page, its menu tab
+ * titled with the DeviceID, with a close button. While it shows, the tuners strip
+ * refreshes every few seconds (quietly - no spinner or failure messages), and a
+ * channel a tuner is on shows its live signal (tunerApplyLive). */
+var currentTuner = null;
+var tunerTimer = null;
+var TUNER_REFRESH_SECS = 5;
+
+function openTuner(evt, deviceId) {
+	if (evt) {
+		evt.preventDefault();
+	}
+	var link = document.querySelector('a.tablink.tuner_page');
+	if (!link) {
+		return;
+	}
+	currentTuner = deviceId;
+	link.textContent = 'Tuner ' + deviceId;
+	link.title = 'Tuner ' + deviceId;
+	link.parentNode.style.display = 'flex';
+	if (!link.parentNode.querySelector('.series_close')) {
+		var close = document.createElement('a');
+		close.href = '#';
+		close.className = 'series_close';
+		close.title = 'Close';
+		close.innerHTML = '&#x2715;';
+		close.onclick = closeTuner;
+		link.parentNode.appendChild(close);
+	}
+	document.getElementById('tuner_box').innerHTML = "<p class='recorded_msg'>Loading...</p>";
+	openTab({currentTarget: link}, 'tuner_page');
+	openTunerPage(deviceId).done(tunerApplyLive);
+}
+
+function closeTuner(evt) {
+	if (evt) {
+		evt.preventDefault();
+	}
+	tunerStopPolling();
+	var link = document.querySelector('a.tablink.tuner_page');
+	if (link) {
+		link.parentNode.style.display = 'none';
+		link.className = link.className.replace(' active', '');
+	}
+	currentTuner = null;
+	document.getElementById('tuner_box').innerHTML = '';
+	var dash = document.querySelector('a.tablink.dashboard_page');
+	if (dash) {
+		openTab({currentTarget: dash}, 'dashboard_page');
+		dash.focus();
+	}
+}
+
+function tunerStartPolling() {
+	tunerStopPolling();
+	tunerTimer = setInterval(function() {
+		if (document.hidden || !currentTuner || activeTab != 'tuner_page') {
+			return;
+		}
+		$.ajax({url: window.location.pathname, type: 'POST', dataType: 'json',
+			data: {fn: 'tunerStatus', args: [currentTuner]}})
+			.done(function(reply) {
+				var el = document.getElementById('tuner_live');
+				if (el && reply && reply.ok && reply.html && reply.html.tuner_live !== undefined) {
+					el.innerHTML = reply.html.tuner_live;
+					tunerApplyLive();
+				}
+			});
+	}, TUNER_REFRESH_SECS * 1000);
+}
+
+function tunerStopPolling() {
+	if (tunerTimer) {
+		clearInterval(tunerTimer);
+		tunerTimer = null;
+	}
+}
+
+/* A 10-segment bar - the same markup as tunerSegments in tuner.php */
+function tunerSegHtml(pct, what, live) {
+	var i, h;
+	if (pct === '' || pct === null || pct === undefined) {
+		h = "<span class='tn_seg tn_seg_none' title='" + what + " - not known'>";
+		for (i = 0; i < 10; i++) {
+			h += '<i></i>';
+		}
+		return h + '<b>&ndash;</b></span>';
+	}
+	pct = Math.max(0, Math.min(100, parseInt(pct, 10) || 0));
+	var lit = Math.round(pct / 10);
+	var level = pct >= 70 ? 'good' : (pct >= 40 ? 'fair' : 'poor');
+	h = "<span class='tn_seg tn_seg_" + level + "' title='" + what + ' ' + pct + '%'
+		+ (live ? ' (live)' : ' (from the last channel scan)') + "'>";
+	for (i = 0; i < 10; i++) {
+		h += (i < lit) ? "<i class='on'></i>" : '<i></i>';
+	}
+	return h + '<b>' + pct + '%</b></span>';
+}
+
+/* The channels a tuner is on show its live signal and "Live on Tuner N"; the rest
+ * go back to the last channel scan's */
+function tunerApplyLive() {
+	var live = {};
+	$('#tuner_live .tn_tuner.tn_busy').each(function() {
+		var vct = this.getAttribute('data-vct');
+		if (vct && !live[vct]) {
+			live[vct] = {tuner: this.getAttribute('data-tuner'), ss: this.getAttribute('data-ss'), snq: this.getAttribute('data-snq')};
+		}
+	});
+	$('#tuner_list tr[data-ch]').each(function() {
+		var ch = this.getAttribute('data-ch');
+		var on = live[ch];
+		var wasLive = this.classList.contains('tn_live');
+		if (!on && !wasLive) {
+			return;
+		}
+		var found = !this.classList.contains('tn_notfound');
+		this.classList.toggle('tn_live', !!on);
+		this.querySelector('.tn_ss').innerHTML = tunerSegHtml(on ? on.ss : this.getAttribute('data-ss'), 'Signal strength', !!on);
+		this.querySelector('.tn_snq').innerHTML = tunerSegHtml(on ? on.snq : this.getAttribute('data-snq'), 'Signal quality', !!on);
+		this.querySelector('.tn_status').textContent = on ? 'Live on ' + on.tuner
+			: (found ? 'Found' : 'Not found in the last scan');
+	});
+}
 
 /* Recordings card image - open the series page (menu tab titled with the series).
  * Limited to the engine the Recordings page is filtered to, if any - except for the
@@ -1719,6 +1852,9 @@ function openTab(evt, tabname) {
 	}
 	
 	// load the page
+	if (tabname != 'tuner_page') {
+		tunerStopPolling();
+	}
 	activeTab = tabname;
 	loadTab(tabname, false);
 

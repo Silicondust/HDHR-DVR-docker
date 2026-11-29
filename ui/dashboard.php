@@ -280,7 +280,11 @@
 		for ($i=0; $i < $devices; $i++) {
 			$hdhrEntry = dvruiTemplate('hdhrlist_entry.html');
 			$hdhr_device_data = "<a href=" . $hdhr->get_device_baseurl($i) . ">" . $hdhr->get_device_id($i) . "</a>";
-			$hdhr_lineup_data = "<a href=" . $hdhr->get_device_lineup($i) . ">" . $hdhr->get_device_channels($i) . " Channels</a>";
+			// the image and the channels open the Tuner page (see openTuner)
+			$openTuner = "openTuner(event, '" . htmlspecialchars(addslashes((string)$hdhr->get_device_id($i)), ENT_QUOTES) . "')";
+			$hdhr_lineup_data = "<a href='#' onclick=\"" . $openTuner . "\" title='Show the tuner and its channels'>"
+				. $hdhr->get_device_channels($i) . " Channels</a>";
+			$hdhrEntry = str_replace('<!--hdhr_img_link-->', " class='hdhr_img_link' title='Show the tuner and its channels' onclick=\"" . $openTuner . "\"", $hdhrEntry);
 			$hdhr_name_data = str_replace("HDHomeRun", "HDHomeRun <br>", $hdhr->get_device_modelname($i));
 			$hdhrEntry = str_replace('<!--hdhr_device-->',$hdhr_device_data,$hdhrEntry);
 			$hdhrEntry = str_replace('<!--hdhr_channels-->',$hdhr_lineup_data,$hdhrEntry);

@@ -11,6 +11,7 @@
 	require_once("statusmessage.php");
 	require_once("includes/dvrui_hdhrjson.php");
 	require_once("includes/dvrui_common.php");
+	require_once("includes/dvrui_hdhrcontrol.php");
 
   function openDiagnosticsPage() {
 		// prep
@@ -310,8 +311,96 @@
   		$htmlStr .=  'tuner(' . $i . ') firmware: ' . $hdhr->get_device_firmware($i) . "<br/>";
   		$htmlStr .=  'tuner(' . $i . ') baseurl: ' . $hdhr->get_device_baseurl($i) . "<br/>";
   		$htmlStr .=  'tuner(' . $i . ') auth: ' . $hdhr->get_device_auth($i) . "<br/>";
+  		$htmlStr .= getTunerDetailDiag($i, rtrim((string)$hdhr->get_device_baseurl($i), '/'), (string)$hdhr->get_device_lineup($i));
   	}
 		return $htmlStr;
+  }
+
+  /*
+   * Everything the Tuner page reads from a tuner, as the tuner gives it - so a
+   * report from another model (ATSC 3.0 with DRM, cable, ...) shows any fields the
+   * page doesn't know about yet: discover.json, lineup_status.json, status.json,
+   * every channel of lineup.json (?show=all&tuning - hidden channels too, with the
+   * tuning details) with a count of each field, and the control protocol (TCP 65001)
+   * variables for the device and each of its tuners. Only reads - nothing is changed.
+   */
+  function getTunerDetailDiag($i, $base, $lineupUrl) {
+  	$p = 'tuner(' . $i . ') ';
+  	$htmlStr = '';
+  	if ($base == '') {
+  		return $htmlStr . htmlspecialchars($p) . "no base URL - nothing more can be read<br/>";
+  	}
+  	if ($lineupUrl == '') {
+  		$lineupUrl = $base . '/lineup.json';
+  	}
+  	$urls = array(
+  		'discover' => $base . '/discover.json',
+  		'lineup_status' => $base . '/lineup_status.json',
+  		'status' => $base . '/status.json',
+  		'lineup' => $lineupUrl . (strpos($lineupUrl, '?') === false ? '?' : '&') . 'show=all&tuning');
+  	$answers = dvruiFetchUrls($urls);
+  	$tunerCount = 0;
+  	foreach ($urls as $key => $url) {
+  		$status = isset($answers[$key]) ? $answers[$key][0] : 0;
+  		$body = isset($answers[$key]) ? $answers[$key][1] : null;
+  		$json = (is_string($body) && $body !== '') ? json_decode($body, true) : null;
+  		$htmlStr .= htmlspecialchars($p . $key . ' URL = ' . $url) . '<br/>'
+  			. htmlspecialchars($p . $key . ' HTTP status = ' . $status) . '<br/>';
+  		if (!is_array($json)) {
+  			$htmlStr .= htmlspecialchars($p . $key . ' reply (not JSON) = ' . substr((string)$body, 0, 1000)) . '<br/>';
+  			continue;
+  		}
+  		if ($key == 'discover') {
+  			$tunerCount = isset($json['TunerCount']) ? (int)$json['TunerCount'] : 0;
+  			$htmlStr .= htmlspecialchars($p . 'discover.json') . '<br/>' . formatDiagBlock($json);
+  		} elseif ($key == 'lineup_status') {
+  			$htmlStr .= htmlspecialchars($p . 'lineup_status.json') . '<br/>' . formatDiagBlock($json);
+  		} elseif ($key == 'status') {
+  			foreach (array_values($json) as $j => $t) {
+  				$htmlStr .= htmlspecialchars($p . 'status(' . $j . ')') . '<br/>' . formatDiagBlock($t);
+  			}
+  		} else {
+  			// which fields the channels have, and how many have each - a field only
+  			// some models send (e.g. DRM) stands out here
+  			$fields = array();
+  			foreach ($json as $channel) {
+  				foreach ((array)$channel as $field => $val) {
+  					$fields[$field] = isset($fields[$field]) ? $fields[$field] + 1 : 1;
+  				}
+  			}
+  			$htmlStr .= htmlspecialchars($p . 'lineup channels = ' . count($json)) . '<br/>'
+  				. htmlspecialchars($p . 'lineup fields') . '<br/>' . formatDiagBlock($fields);
+  			foreach (array_values($json) as $j => $channel) {
+  				$htmlStr .= htmlspecialchars($p . 'channel(' . $j . ') = ' . formatDiagValue($channel)) . '<br/>';
+  			}
+  		}
+  	}
+
+  	// the control protocol - the device, then each tuner
+  	$names = array('/sys/model', '/sys/hwmodel', '/sys/version', '/sys/features', '/sys/copyright');
+  	for ($t = 0; $t < max(1, min(16, $tunerCount)); $t++) {
+  		foreach (array('channelmap', 'channel', 'vchannel', 'program', 'status', 'vstatus', 'streaminfo', 'plpinfo', 'target', 'lockkey', 'debug') as $var) {
+  			$names[] = '/tuner' . $t . '/' . $var;
+  		}
+  	}
+  	$host = parse_url($base, PHP_URL_HOST);
+  	$values = dvruiHdhrGet($host, $names, 2, $errors);
+  	if (isset($errors[''])) {
+  		return $htmlStr . htmlspecialchars($p . 'control: ' . $errors['']) . '<br/>';
+  	}
+  	foreach ($names as $name) {
+  		if (isset($values[$name])) {
+  			$lines = preg_split('/\r?\n/', rtrim($values[$name]));
+  			if (count($lines) <= 1) {
+  				$htmlStr .= htmlspecialchars($p . 'control ' . $name . ' = ' . $lines[0]) . '<br/>';
+  			} else {
+  				$htmlStr .= htmlspecialchars($p . 'control ' . $name) . '<br/>' . formatDiagBlock($lines);
+  			}
+  		} elseif (isset($errors[$name])) {
+  			$htmlStr .= htmlspecialchars($p . 'control ' . $name . ' - ' . $errors[$name]) . '<br/>';
+  		}
+  	}
+  	return $htmlStr;
   }
 
   function getEnginesDiag($hdhr) {

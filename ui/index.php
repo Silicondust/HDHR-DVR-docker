@@ -24,10 +24,11 @@
 	require_once("rules.php");
 	require_once("upcoming.php");
 	require_once("releasenotes.php");
+	require_once("tuner.php");
 
 	/* The PHP functions the page can call (see dvruiCall in hdhomerundvr_ui.js) */
 	$exported = array('getLogFile', 'updateServerConfig', 'openDashboard', 'openDiagnosticsPage',
-		'checkEngineUpdate', 'updateEngine', 'engineVersion', 'openSettingsPage', 'saveSetting', 'clearApiCache', 'dvrStatus', 'openReleaseNotes', 'browseFolders');
+		'checkEngineUpdate', 'updateEngine', 'engineVersion', 'openSettingsPage', 'saveSetting', 'clearApiCache', 'dvrStatus', 'openReleaseNotes', 'browseFolders', 'openTunerPage', 'tunerStatus');
 	// The Recordings and series pages (and their actions) are only in the full UI -
 	// DVRUI_ENABLE=minimal is the Dashboard and Diagnostics. Functions that aren't
 	// exported can't be called, so they aren't just hidden.
@@ -53,17 +54,18 @@
 	
 	//Build navigation menu for pages
 	error_log( "Build Navigation Pages" );
+	// tuner_page stays hidden until a tuner is opened from the Dashboard (see openTuner).
 	// series_page stays hidden until a series is opened from Recordings - it then
 	// takes the series title (see openSeries). Rules follows it, so it comes after
 	// Recordings or the series tab, whichever is showing.
 	if ($fullUI) {
-		$pageTitles = array('Dashboard', 'Recordings', '', 'Rules', 'Upcoming', '.', '.');
-		$pageTips = array('', '', '', '', '', 'Diagnostics', 'Settings');
-		$pageNames = array('dashboard_page', 'recorded_page', 'series_page', 'rules_page', 'upcoming_page', 'diagnostics_page', 'settings_page');
+		$pageTitles = array('Dashboard', '', 'Recordings', '', 'Rules', 'Upcoming', '.', '.');
+		$pageTips = array('', '', '', '', '', '', 'Diagnostics', 'Settings');
+		$pageNames = array('dashboard_page', 'tuner_page', 'recorded_page', 'series_page', 'rules_page', 'upcoming_page', 'diagnostics_page', 'settings_page');
 	} else {
-		$pageTitles = array('Dashboard', '.', '.');
-		$pageTips = array('', 'Diagnostics', 'Settings');
-		$pageNames = array('dashboard_page', 'diagnostics_page', 'settings_page');
+		$pageTitles = array('Dashboard', '', '.', '.');
+		$pageTips = array('', '', 'Diagnostics', 'Settings');
+		$pageNames = array('dashboard_page', 'tuner_page', 'diagnostics_page', 'settings_page');
 	}
 	$menu_data = dvruiTemplate('pagemenu.html');
 	$menuEntries = '';
