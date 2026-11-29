@@ -109,27 +109,93 @@
 		$lineup = is_array($got['lineup']) ? $got['lineup'] : null;
 		$host = parse_url($base, PHP_URL_HOST);
 		$control = dvruiHdhrGet($host, array('/sys/hwmodel', '/sys/features', '/tuner0/channelmap'));
-		$logos = tunerLogos(isset($discover['DeviceAuth']) ? (string)$discover['DeviceAuth'] : $device['DeviceAuth']);
+		$guide = tunerGuide(isset($discover['DeviceAuth']) ? (string)$discover['DeviceAuth'] : $device['DeviceAuth'], time());
 
 		return "<div id='tuner_header'>" . tunerHeaderHtml($device, $discover, $got['lineup_status'], $control) . "</div>"
 			. "<div id='tuner_live'>" . tunerStripHtml(is_array($got['status']) ? $got['status'] : null) . "</div>"
-			. tunerChannelsSummary($lineup)
-			. dvruiVScroller('tuner_scroller', "id='tuner_list'", 'tr', tunerChannelsHtml($lineup, $logos));
+			. tunerChannelsSummary($lineup, $guide)
+			. dvruiVScroller('tuner_scroller', "id='tuner_list'", 'tr', tunerChannelsHtml($lineup, $guide));
 	}
 
-	/* GuideNumber => logo URL, from the guide (only the channels that have guide data) */
-	function tunerLogos($auth) {
-		$logos = array();
+	/*
+	 * A snapshot of the guide (api/guide - the next few hours, only for the
+	 * channels that have guide data), by GuideNumber:
+	 *   array('Logo' => image URL, 'Now' => the programme on at $now, 'Next' => the one after)
+	 * 'Now'/'Next' are the guide's entries (Title, EpisodeTitle, StartTime, EndTime,
+	 * Synopsis, Filter, First, RecordingRule ...) or null. The page shows it as it was
+	 * when it was opened - Reload for a new one.
+	 */
+	function tunerGuide($auth, $now) {
+		$guide = array();
 		if ($auth == '') {
-			return $logos;
+			return $guide;
 		}
-		$guide = getJsonFromApi(DVRUI_Vars::DVRUI_apiurl . 'api/guide?DeviceAuth=' . rawurlencode($auth));
-		foreach ((array)$guide as $channel) {
-			if (is_array($channel) && !empty($channel['GuideNumber']) && !empty($channel['ImageURL'])) {
-				$logos[(string)$channel['GuideNumber']] = (string)$channel['ImageURL'];
+		$answer = getJsonFromApi(DVRUI_Vars::DVRUI_apiurl . 'api/guide?DeviceAuth=' . rawurlencode($auth));
+		foreach ((array)$answer as $channel) {
+			if (!is_array($channel) || tunerField($channel, 'GuideNumber') === '') {
+				continue;
 			}
+			$entry = array('Logo' => tunerField($channel, 'ImageURL'), 'Now' => null, 'Next' => null);
+			$programmes = (isset($channel['Guide']) && is_array($channel['Guide'])) ? $channel['Guide'] : array();
+			usort($programmes, function($a, $b) {
+				return (int)tunerField((array)$a, 'StartTime') - (int)tunerField((array)$b, 'StartTime');
+			});
+			foreach ($programmes as $p) {
+				$p = (array)$p;
+				$start = (int)tunerField($p, 'StartTime');
+				$end = (int)tunerField($p, 'EndTime');
+				if ($end <= $now) {
+					continue;
+				}
+				if ($start <= $now && $entry['Now'] === null) {
+					$entry['Now'] = $p;
+				} elseif ($start > $now) {
+					$entry['Next'] = $p;
+					break;
+				}
+			}
+			$guide[tunerField($channel, 'GuideNumber')] = $entry;
 		}
-		return $logos;
+		return $guide;
+	}
+
+	/* "On now" - the programme on now with its times (and how far through it is),
+	 * then what's next; the synopsis and genre when hovered */
+	function tunerOnNowHtml($entry) {
+		if ($entry === null || ($entry['Now'] === null && $entry['Next'] === null)) {
+			return "<span class='tn_noguide'>No guide data</span>";
+		}
+		$h = '';
+		$now = $entry['Now'];
+		if ($now !== null) {
+			$start = (int)tunerField($now, 'StartTime');
+			$end = (int)tunerField($now, 'EndTime');
+			$episode = tunerField($now, 'EpisodeTitle');
+			$tip = array();
+			if (tunerField($now, 'Synopsis') !== '') {
+				$tip[] = tunerField($now, 'Synopsis');
+			}
+			if (isset($now['Filter']) && is_array($now['Filter']) && count($now['Filter']) > 0) {
+				$tip[] = implode(', ', $now['Filter']);
+			}
+			$pct = ($end > $start) ? (int)round(100 * (time() - $start) / ($end - $start)) : 0;
+			$h .= "<div class='tn_now'" . (count($tip) > 0 ? " title='" . htmlspecialchars(implode("\n", $tip), ENT_QUOTES) . "'" : '') . ">"
+				. "<span class='tn_now_title'>" . htmlspecialchars(tunerField($now, 'Title')) . "</span>"
+				. ($episode !== '' ? "<span class='tn_now_ep'> &middot; " . htmlspecialchars($episode) . "</span>" : '')
+				. ((int)tunerField($now, 'First', '0') == 1 ? " <span class='tn_badge tn_new'>New</span>" : '')
+				. ((int)tunerField($now, 'RecordingRule', '0') == 1 ? " <span class='tn_badge tn_rule' title='A recording rule records this'>Rule</span>" : '')
+				. "</div><div class='tn_now_time'>" . date('H:i', $start) . '-' . date('H:i', $end)
+				. "<span class='tn_progress' title='" . max(0, min(100, $pct)) . "% through'><span style='width:" . max(0, min(100, $pct)) . "%'></span></span></div>";
+		} else {
+			$h .= "<div class='tn_now tn_noguide'>Nothing on now</div>";
+		}
+		$next = $entry['Next'];
+		if ($next !== null) {
+			$h .= "<div class='tn_next'>Next " . date('H:i', (int)tunerField($next, 'StartTime')) . ' ' . htmlspecialchars(tunerField($next, 'Title'))
+				. ((int)tunerField($next, 'RecordingRule', '0') == 1 ? " <span class='tn_badge tn_rule' title='A recording rule records this'>Rule</span>" : '')
+				. "</div>";
+		}
+		return $h;
 	}
 
 	function tunerField($arr, $key, $default = '') {
@@ -290,7 +356,7 @@
 			. str_repeat("<i class='on'></i>", $lit) . str_repeat('<i></i>', 10 - $lit) . "<b>" . $pct . "%</b></span>";
 	}
 
-	function tunerChannelsSummary($lineup) {
+	function tunerChannelsSummary($lineup, $guide) {
 		if (!is_array($lineup)) {
 			return '';
 		}
@@ -309,12 +375,19 @@
 		if ($missing > 0) {
 			$parts[] = $missing . ' not found in the last channel scan';
 		}
+		$withGuide = 0;
+		foreach ($lineup as $c) {
+			if (isset($guide[tunerField((array)$c, 'GuideNumber')])) { $withGuide++; }
+		}
+		if (count($guide) > 0) {
+			$parts[] = $withGuide . ' with guide data (as of ' . date('H:i') . ')';
+		}
 		return "<div id='tuner_summary'><span>" . htmlspecialchars(implode(' · ', $parts)) . "</span>"
 			. "<span class='tn_summary_note'>Signal is from the last channel scan, or live while a tuner is on the channel.</span></div>";
 	}
 
 	/* the channels, in channel number order */
-	function tunerChannelsHtml($lineup, $logos) {
+	function tunerChannelsHtml($lineup, $guide) {
 		if (!is_array($lineup)) {
 			return "<p class='recorded_msg'>Unable to get the channels from the tuner.</p>";
 		}
@@ -324,8 +397,8 @@
 		usort($lineup, function($a, $b) {
 			return strnatcmp(tunerField((array)$a, 'GuideNumber'), tunerField((array)$b, 'GuideNumber'));
 		});
-		$h = "<table class='tn_channels'><thead><tr><th class='tn_logo'></th><th>Channel</th><th>Name</th><th></th>"
-			. "<th>Video</th><th>Audio</th><th>Multiplex</th><th>Strength</th><th>Quality</th><th>Status</th></tr></thead><tbody>";
+		$h = "<table class='tn_channels'><thead><tr><th class='tn_logo'></th><th title='Channel'>Ch.</th><th>Name</th><th></th>"
+			. "<th>On now</th><th>Codec</th><th>Multiplex</th><th>Strength</th><th>Quality</th><th>Status</th></tr></thead><tbody>";
 		foreach ($lineup as $c) {
 			$c = (array)$c;
 			$num = tunerField($c, 'GuideNumber');
@@ -353,16 +426,18 @@
 			$muxTitle = trim(($freq !== '' ? 'Program ' . tunerField($c, 'ProgramNumber') : '')
 				. (tunerField($c, 'TransportStreamID') !== '' ? ', TSID ' . tunerField($c, 'TransportStreamID') : '')
 				. (tunerField($c, 'OriginalNetworkID') !== '' ? ', ONID ' . tunerField($c, 'OriginalNetworkID') : ''), ', ');
-			$logo = isset($logos[$num]) ? "<img loading='lazy' alt='' src='" . htmlspecialchars($logos[$num], ENT_QUOTES) . "'"
+			$entry = isset($guide[$num]) ? $guide[$num] : null;
+			$logo = ($entry !== null && $entry['Logo'] !== '') ? "<img loading='lazy' alt='' src='" . htmlspecialchars($entry['Logo'], ENT_QUOTES) . "'"
 				. " onerror=\"this.style.display='none'\"/>" : '';
+			$codec = ($video != '' ? $video : '-') . ' / ' . tunerField($c, 'AudioCodec', '-');
 			$h .= "<tr data-ch='" . htmlspecialchars($num, ENT_QUOTES) . "' data-ss='" . htmlspecialchars($ss, ENT_QUOTES) . "'"
 				. " data-snq='" . htmlspecialchars($snq, ENT_QUOTES) . "'" . ($found ? '' : " class='tn_notfound'") . ">"
 				. "<td class='tn_logo'>" . $logo . "</td>"
 				. "<td class='tn_num'>" . htmlspecialchars($num) . "</td>"
 				. "<td class='tn_chname'>" . htmlspecialchars(tunerField($c, 'GuideName')) . "</td>"
 				. "<td class='tn_badges'>" . $badges . "</td>"
-				. "<td>" . htmlspecialchars($video != '' ? $video : '-') . "</td>"
-				. "<td>" . htmlspecialchars(tunerField($c, 'AudioCodec', '-')) . "</td>"
+				. "<td class='tn_onnow'>" . tunerOnNowHtml($entry) . "</td>"
+				. "<td class='tn_codec'>" . htmlspecialchars($codec) . "</td>"
 				. "<td class='tn_mux'" . ($muxTitle != '' ? " title='" . htmlspecialchars($muxTitle, ENT_QUOTES) . "'" : '') . ">" . htmlspecialchars($mux) . "</td>"
 				. "<td class='tn_ss'>" . tunerSegments($ss, 'Signal strength', false) . "</td>"
 				. "<td class='tn_snq'>" . tunerSegments($snq, 'Signal quality', false) . "</td>"

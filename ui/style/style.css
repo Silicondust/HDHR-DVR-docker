@@ -3935,7 +3935,7 @@ table.tn_channels tbody tr:hover td {
 }
 table.tn_channels td.tn_chname {
   color: white;
-  white-space: normal;
+  white-space: nowrap;
 }
 table.tn_channels td.tn_num {
   font-variant-numeric: tabular-nums;
@@ -3987,4 +3987,56 @@ tr.tn_live td {
 tr.tn_live .tn_status {
   color: #8cc4ff;
   font-weight: bold;
+}
+/* Tuner page "On now" - the programme on now from the guide, and what's next */
+table.tn_channels td.tn_onnow {
+  white-space: normal;
+  min-width: 200px;
+  max-width: 280px;
+}
+.tn_now {
+  color: white;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tn_now_ep {
+  color: #aab6c6;
+}
+.tn_now_time {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #8a95a5;
+  font-size: 0.85em;
+  font-variant-numeric: tabular-nums;
+}
+.tn_progress {
+  display: inline-block;
+  width: 60px;
+  height: 4px;
+  background: #3a4a60;
+  border-radius: 2px;
+  overflow: hidden;
+}
+.tn_progress span {
+  display: block;
+  height: 100%;
+  background: #4f9fe0;
+}
+.tn_next {
+  color: #8a95a5;
+  font-size: 0.85em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tn_noguide {
+  color: #5d6b7e;
+}
+.tn_badge.tn_new {
+  background: #2f6e47;
+}
+.tn_badge.tn_rule {
+  background: #a0342f;
 }
