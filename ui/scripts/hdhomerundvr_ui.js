@@ -391,6 +391,27 @@ function changeSetting(input)
 	});
 }
 
+/* Settings number box - the up/down buttons above and below it. A few quick clicks
+ * save once, when the clicking stops. */
+function settingStep(button, dir) {
+	var stepper = button.parentNode;
+	var input = stepper.querySelector('input');
+	if (!input || input.disabled) {
+		return;
+	}
+	var min = Number(input.min), max = Number(input.max);
+	var value = Math.round(Number(input.value) || 0) + dir;
+	value = Math.min(max, Math.max(min, value));
+	if (String(value) === input.value) {
+		return;
+	}
+	input.value = value;
+	stepper.querySelector('.setting_step_up').disabled = (value >= max);
+	stepper.querySelector('.setting_step_down').disabled = (value <= min);
+	clearTimeout(input.stepTimer);
+	input.stepTimer = setTimeout(function() { changeSetting(input); }, 600);
+}
+
 /* Settings sidebar - a button moves the page to its group of settings. While the
  * page scrolls, the button of the group at the top is lit (settingsSpy). A group
  * too near the end to reach the top stays lit after it is picked. */

@@ -111,13 +111,22 @@
 				}
 				$number = dvruiSettingNumber($name);
 				if ($number !== null) {
-					// a number box - saved when it is changed (Enter, or leaving the box)
+					// a number box - saved when it is changed (Enter, or leaving the box), with
+					// up/down buttons above and below it (see settingStep)
+					$value = (int)dvruiSetting($name);
+					$label = htmlspecialchars($def[1], ENT_QUOTES);
 					$h .= "<div class='setting'>"
-						. "<span class='setting_number'><input type='number' id='" . $id . "'"
+						. "<span class='setting_number'><span class='setting_stepper'>"
+						. "<button type='button' class='setting_step setting_step_up' aria-label='Increase " . $label . "' title='Increase'"
+						. (($writable && $value < (int)$number[1]) ? '' : ' disabled') . " onclick='settingStep(this, 1)'>&#x25B2;</button>"
+						. "<input type='number' id='" . $id . "'"
 						. " data-setting='" . htmlspecialchars($name, ENT_QUOTES) . "'"
 						. " min='" . (int)$number[0] . "' max='" . (int)$number[1] . "' step='1'"
-						. " value='" . (int)dvruiSetting($name) . "'" . ($writable ? '' : ' disabled')
-						. " onchange='changeSetting(this)'/><span class='setting_unit'>" . htmlspecialchars($number[2]) . "</span></span>"
+						. " value='" . $value . "'" . ($writable ? '' : ' disabled')
+						. " onchange='changeSetting(this)'/>"
+						. "<button type='button' class='setting_step setting_step_down' aria-label='Decrease " . $label . "' title='Decrease'"
+						. (($writable && $value > (int)$number[0]) ? '' : ' disabled') . " onclick='settingStep(this, -1)'>&#x25BC;</button>"
+						. "</span><span class='setting_unit'>" . htmlspecialchars($number[2]) . "</span></span>"
 						. "<div class='setting_text'><label class='setting_label' for='" . $id . "'>" . htmlspecialchars($def[1]) . "</label>"
 						. "<p class='setting_help'>" . htmlspecialchars($def[2]) . "</p></div></div>";
 					continue;
