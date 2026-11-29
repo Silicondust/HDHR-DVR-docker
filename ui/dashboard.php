@@ -24,9 +24,10 @@
 		$htmlStr  = dvruiTemplate('dashboard_page.html');
 		$htmlStr = str_replace('<!-- dvrui_dashboard_server_ctrls -->',loadServerCtrlPane(),$htmlStr);
 		$htmlStr = str_replace('<!-- dvrui_dashboard_server_params -->',loadServerParamPane($serverConfig),$htmlStr);
+		$htmlStr = str_replace('<!-- dvrui_dashboard_storage -->',loadStoragePane($serverConfig),$htmlStr);
 		$htmlStr = str_replace('<!-- dvrui_dashboard_hdhr -->',loadHDHRPane(),$htmlStr);
 		$htmlStr = str_replace('<!-- dvrui_dashboard_logs -->',loadLogFilePane($serverConfig),$htmlStr);
-		
+
 		//get data
 		$result = ob_get_contents();
 		ob_end_clean();
@@ -44,6 +45,76 @@
 		return $htmlStr;
 	}
 	
+	/*
+	 * Storage - the size and free space of the RecordPath, as the container sees it
+	 * (the record engine reports the same), and roughly how many hours of recording
+	 * the free space holds at typical bit rates
+	 */
+	function loadStoragePane($serverConfig) {
+		$path = $serverConfig->configFileExists() ? (string)$serverConfig->getRecordPath() : '';
+		$free = ($path != '' && @is_dir($path)) ? @disk_free_space($path) : false;
+		$total = ($path != '' && @is_dir($path)) ? @disk_total_space($path) : false;
+		return storagePaneHtml($path, $free, $total);
+	}
+
+	// roughly what each kind of video records at
+	function storageRates() {
+		return array(
+			array('HEVC', '', 5),
+			array('AVC', '', 10),
+			array('MPEG-2', '', 15),
+		);
+	}
+
+	function storagePaneHtml($path, $free, $total) {
+		$h = "<div id='dashboard_storage' title='" . htmlspecialchars('RecordPath: ' . $path, ENT_QUOTES) . "'>"
+			. "<div class='ds_title'>Storage</div>";
+		if ($free === false || $total === false || $total <= 0) {
+			return $h . "<p class='ds_unknown'>Unable to read the free space of the RecordPath"
+				. ($path != '' ? " (" . htmlspecialchars($path) . ")" : '') . ".</p></div>";
+		}
+		$free = min((float)$free, (float)$total);
+		$usedPct = (int)round(100 * ($total - $free) / $total);
+		$level = ($usedPct >= 95) ? 'full' : (($usedPct >= 80) ? 'low' : 'ok');
+		$h .= "<div class='ds_bar ds_" . $level . "' role='meter' aria-label='Storage used' aria-valuemin='0' aria-valuemax='100'"
+			. " aria-valuenow='" . $usedPct . "'><div class='ds_used' style='width:" . $usedPct . "%'></div></div>"
+			. "<div class='ds_sizes'><span class='ds_free'>" . storageSize($free) . "</span> free of " . storageSize($total)
+			. " <span class='ds_pct'>(" . $usedPct . "% used)</span></div>"
+			. "<table class='ds_hours'><caption>Enough space for...</caption>";
+		foreach (storageRates() as $rate) {
+			$hours = $free * 8 / ($rate[2] * 1000000) / 3600;
+			$h .= "<tr><th scope='row'>" . htmlspecialchars($rate[0])
+				. ($rate[1] != '' ? " <span class='ds_codec'>" . htmlspecialchars($rate[1]) . "</span>" : '')
+				. " <span class='ds_rate'>" . $rate[2] . " Mbps</span></th>"
+				. "<td>" . storageHours($hours) . "</td></tr>";
+		}
+		return $h . "</table></div>";
+	}
+
+	// 1.72 TB - in 1024s, like the record engine cards
+	function storageSize($bytes) {
+		$units = array('TB' => pow(1024, 4), 'GB' => pow(1024, 3), 'MB' => pow(1024, 2), 'KB' => 1024);
+		foreach ($units as $unit => $size) {
+			if ($bytes >= $size) {
+				$n = $bytes / $size;
+				return number_format($n, $n < 10 ? 2 : ($n < 100 ? 1 : 0)) . ' ' . $unit;
+			}
+		}
+		return number_format($bytes) . ' bytes';
+	}
+
+	// 841 hours (35 days)
+	function storageHours($hours) {
+		if ($hours < 1) {
+			return (int)round($hours * 60) . ' min';
+		}
+		$text = number_format(floor($hours)) . ' hour' . (floor($hours) == 1 ? '' : 's');
+		if ($hours >= 48) {
+			$text .= " <span class='ds_days'>(" . number_format(floor($hours / 24)) . " days)</span>";
+		}
+		return $text;
+	}
+
 	function loadServerParamPane($serverConfig) {
 		$htmlStr  = dvruiTemplate('dashboard_params.html');
 		if ($serverConfig->configFileExists()) {
@@ -121,7 +192,15 @@
 			$hdhrEntry = str_replace('<!--hdhr_device-->',$hdhr_device_data,$hdhrEntry);
 			$hdhrEntry = str_replace('<!--hdhr_model-->',$hdhr_name_data,$hdhrEntry);
 			$hdhrEntry = str_replace('<!--hdhr_firmware-->',$hdhr->get_engine_firmware($i),$hdhrEntry);
-			$hdhrEntry = str_replace('<!--hdhr_freespace-->',$hdhr->get_engine_freespace($i),$hdhrEntry);
+			// an engine doesn't always report its free space (e.g. RecordStreamsMax=0) - for
+			// the one in this container it's the free space of its RecordPath
+			$localFree = null;
+			if ($isLocal && !$hdhr->engine_reports_freespace($i)) {
+				$path = (string)$serverConfig->getRecordPath();
+				$free = ($path != '' && @is_dir($path)) ? @disk_free_space($path) : false;
+				$localFree = ($free === false) ? null : $free;
+			}
+			$hdhrEntry = str_replace('<!--hdhr_freespace-->',$hdhr->get_engine_freespace($i, $localFree),$hdhrEntry);
 			// clicking the engine image opens Recordings filtered to this engine (matched by StorageID)
 			// - only in the full UI, the minimal one has no Recordings page
 			$imgLink = dvruiFullUI() ? " class='hdhr_img_link' title='Show recordings on this engine' onClick=\"openEngineRecordings(event, '"
@@ -305,6 +384,7 @@
 		$htmlStr  = dvruiTemplate('dashboard_page.html');
 		$htmlStr = str_replace('<!-- dvrui_dashboard_server_ctrls -->',loadServerCtrlPane(),$htmlStr);
 		$htmlStr = str_replace('<!-- dvrui_dashboard_server_params -->',loadServerParamPane($serverConfig),$htmlStr);
+		$htmlStr = str_replace('<!-- dvrui_dashboard_storage -->',loadStoragePane($serverConfig),$htmlStr);
 		$htmlStr = str_replace('<!-- dvrui_dashboard_hdhr -->',loadHDHRPane(),$htmlStr);
 		$htmlStr = str_replace('<!-- dvrui_dashboard_logs -->',loadLogFilePane($serverConfig),$htmlStr);
 		

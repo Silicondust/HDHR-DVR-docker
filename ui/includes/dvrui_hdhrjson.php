@@ -333,8 +333,8 @@ class DVRUI_HDHRjson {
 			$this->hdhrkey_ver => $this->val($info, $this->hdhrkey_ver,
 				$this->val($info, $this->hdhrkey_fwVer, '')),
 			$this->hdhrkey_storageURL => $info[$this->hdhrkey_storageURL],
-			// freespace is not available if maxstreams = 0
-			$this->hdhrkey_freespace => $this->val($info, $this->hdhrkey_freespace, '0'),
+			// freespace is not available if maxstreams = 0 - '' when the engine doesn't say
+			$this->hdhrkey_freespace => $this->val($info, $this->hdhrkey_freespace, ''),
 			$this->hdhrkey_localIP => $this->val($info, $this->hdhrkey_localIP, ''),
 			$this->hdhrkey_source => $source);
 	}
@@ -464,8 +464,23 @@ class DVRUI_HDHRjson {
 		return $this->enginelist[$pos][$this->hdhrkey_ver];
 	}
 
-	public function get_engine_freespace($pos) {
-		return $this->convert_size($this->enginelist[$pos][$this->hdhrkey_freespace]);
+	/* the free space the engine reports - 'unknown' if it doesn't (or $bytes, when
+	 * the caller knows it - e.g. the engine in this container) */
+	public function get_engine_freespace($pos, $bytes = null) {
+		$free = $this->enginelist[$pos][$this->hdhrkey_freespace];
+		if ($free === '' || $free === null) {
+			if ($bytes === null) {
+				return 'unknown';
+			}
+			$free = $bytes;
+		}
+		return $this->convert_size($free);
+	}
+
+	/* whether the engine reported its free space */
+	public function engine_reports_freespace($pos) {
+		$free = $this->enginelist[$pos][$this->hdhrkey_freespace];
+		return !($free === '' || $free === null);
 	}
 
 	public function get_engine_storageId($pos) {

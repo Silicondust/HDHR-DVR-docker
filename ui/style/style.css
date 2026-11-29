@@ -3434,3 +3434,92 @@ h4.nr_series_title {
   scrollbar-color: #5577a0 #1a2433;
   scrollbar-width: thin;
 }
+/* Dashboard storage - right of the parameters and controls (see loadStoragePane) */
+#dashboard_storage {
+  flex: 0 0 270px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 12px;
+  color: #dbe4ef;
+  background-color: #1e2a3c;
+  border: solid 1px #172131;
+  border-radius: 8px;
+  box-shadow: 2px 2px 2px black;
+  font-size: 0.9em;
+}
+#dashboard_storage .ds_title {
+  color: white;
+  font-weight: bold;
+  font-size: 1.05em;
+}
+.ds_bar {
+  height: 12px;
+  background: #2c3b52;
+  border-radius: 6px;
+  overflow: hidden;
+}
+.ds_used {
+  height: 100%;
+  border-radius: 6px 0 0 6px;
+  background: #4f9fe0;
+}
+.ds_low .ds_used {
+  background: #e0a23a;
+}
+.ds_full .ds_used {
+  background: #d9534f;
+}
+.ds_free {
+  color: white;
+  font-weight: bold;
+}
+.ds_pct,
+.ds_codec,
+.ds_rate,
+.ds_days {
+  color: #8a95a5;
+}
+.ds_hours {
+  border-collapse: collapse;
+  width: 100%;
+}
+.ds_hours caption {
+  text-align: left;
+  color: #aab6c6;
+  padding-bottom: 2px;
+}
+.ds_hours th {
+  color: #dbe4ef;
+  background: none;
+}
+.ds_hours th,
+.ds_hours td {
+  padding: 2px 0;
+  font-weight: normal;
+  text-align: left;
+  white-space: nowrap;
+}
+.ds_hours td {
+  padding-left: 10px;
+  text-align: right;
+  color: white;
+  font-variant-numeric: tabular-nums;
+}
+.ds_hours tr + tr th,
+.ds_hours tr + tr td {
+  border-top: solid 1px #2c3b52;
+}
+.ds_unknown {
+  color: #e0a23a;
+}
+/* narrow screens - storage goes under the parameters and controls */
+@media (max-width: 900px) {
+  #dashboard_server_row {
+    flex-wrap: wrap;
+  }
+  #dashboard_storage {
+    flex: 1 1 100%;
+  }
+}
