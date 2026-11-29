@@ -14,7 +14,14 @@ LABEL org.opencontainers.image.licenses="MIT"
 
 # Basics
 RUN echo "UTC" > /etc/timezone
-RUN apk add --no-cache nginx supervisor wget grep curl sqlite shadow
+# A different PKG_REFRESH makes the package upgrade and installs below run again
+# rather than come from the build cache - so they get Alpine's latest security and
+# bug fixes: PHP, NGINX, and the base image's own packages such as OpenSSL (apk add
+# doesn't upgrade those, apk upgrade does). The release workflow passes a new one
+# for every release; local builds leave it as it is and keep the cache, or pass
+# one to refresh, e.g. --build-arg PKG_REFRESH=$(date +%s)
+ARG PKG_REFRESH=none
+RUN echo "Package refresh: ${PKG_REFRESH}" && apk upgrade --no-cache && apk add --no-cache nginx supervisor wget grep curl sqlite shadow
 # Create working directory
 RUN mkdir -p /HDHomeRunDVR
 

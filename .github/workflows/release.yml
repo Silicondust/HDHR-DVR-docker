@@ -96,6 +96,11 @@ jobs:
           platforms: linux/amd64
           load: true
           tags: hdhrdvr-docker:smoke
+          # new for every release, so the packages are Alpine's latest rather than
+          # the build cache's (see PKG_REFRESH in the Dockerfile) - the same value
+          # as the push below, so it reuses these layers for amd64
+          build-args: |
+            PKG_REFRESH=${{ steps.version.outputs.version }}-${{ github.run_id }}-${{ github.run_attempt }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -106,6 +111,8 @@ jobs:
             [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/)" = "200" ] && break
             sleep 2
           done
+          # what the image was built with - in the log, for the release notes
+          docker exec smoke sh -c 'echo "Alpine $(cat /etc/alpine-release)"; php85 -v | head -n 1; nginx -v 2>&1; apk info -v 2>/dev/null | grep -E "^(libssl3|libcrypto3)-"'
           fail=0
           check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: got [$2] expected [$3]"; fail=1; fi; }
           check "version in image" "$(docker exec smoke cat /HDHomeRunDVR/VERSION | tr -d '[:space:]')" "${{ steps.version.outputs.version }}"
@@ -142,5 +149,7 @@ jobs:
           platforms: ${{ env.PLATFORMS }}
           push: true
           tags: ${{ steps.tags.outputs.tags }}
+          build-args: |
+            PKG_REFRESH=${{ steps.version.outputs.version }}-${{ github.run_id }}-${{ github.run_attempt }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
