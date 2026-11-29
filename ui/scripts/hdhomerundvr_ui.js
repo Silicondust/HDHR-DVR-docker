@@ -279,7 +279,7 @@ $.each(['getLogFile', 'updateServerConfig', 'openDashboard', 'openDiagnosticsPag
 	'moveRulePage', 'deleteRulePage', 'openRuleEditor', 'saveRulePage',
 	'newRuleOpen', 'newRuleSearch', 'newRuleSeries', 'newRuleAdd', 'newRuleAddOnce',
 	'openUpcomingPage', 'checkEngineUpdate', 'updateEngine', 'engineVersion', 'openSettingsPage', 'saveSetting',
-	'clearApiCache', 'openReleaseNotes'], function(i, fn) {
+	'clearApiCache', 'openReleaseNotes', 'browseFolders'], function(i, fn) {
 	window[fn] = function() {
 		return dvruiCall(fn, Array.prototype.slice.call(arguments));
 	};
@@ -1858,11 +1858,70 @@ document.addEventListener('DOMContentLoaded', function() {
 
 function updateServer() {
 	var port = document.getElementById('Port').value;
-	var path = document.getElementById('RecordPath').value;
+	var path = document.getElementById('RecordPath').getAttribute('data-path');
 	var streams = document.getElementById('RecordStreamsMax').value;
 	var beta = document.getElementById('BetaEngine').value;
 	updateServerConfig(port, path, streams, beta);
 }
+
+/* Dashboard RecordPath - a drop-down that browses the container's folders
+ * (browseFolders fills it). Picking a folder fills in the RecordPath; the update
+ * button saves it with the other parameters. */
+function toggleRecordPath() {
+	var panel = document.getElementById('rp_panel');
+	if (!panel) {
+		return;
+	}
+	if (!panel.hidden) {
+		closeRecordPath();
+		return;
+	}
+	panel.hidden = false;
+	document.getElementById('RecordPath').setAttribute('aria-expanded', 'true');
+	panel.innerHTML = "<p class='rp_loading'>Loading...</p>";
+	browseFolders(document.getElementById('RecordPath').getAttribute('data-path'));
+}
+
+function closeRecordPath() {
+	var panel = document.getElementById('rp_panel');
+	if (panel && !panel.hidden) {
+		panel.hidden = true;
+		panel.innerHTML = '';
+		document.getElementById('RecordPath').setAttribute('aria-expanded', 'false');
+	}
+}
+
+// a folder (or a folder in the path, Up, Recordings volume) - show what's in it
+function rpOpen(btn) {
+	browseFolders(btn.getAttribute('data-path'));
+}
+
+function rpUse(btn) {
+	var field = document.getElementById('RecordPath');
+	var path = btn.getAttribute('data-path');
+	closeRecordPath();
+	if (path == field.getAttribute('data-path')) {
+		return;
+	}
+	field.setAttribute('data-path', path);
+	field.querySelector('.rp_value').textContent = path;
+	field.classList.add('rp_changed');
+	dvruiToast('RecordPath set to ' + path + ' - press the update button to save it', 'ok');
+}
+
+document.addEventListener('keydown', function(evt) {
+	if (evt.key == 'Escape' && document.getElementById('rp_panel') && !document.getElementById('rp_panel').hidden) {
+		closeRecordPath();
+	}
+});
+
+// a click outside the drop-down closes it
+document.addEventListener('mousedown', function(evt) {
+	var detail = evt.target.closest ? evt.target.closest('.rp_detail') : null;
+	if (!detail) {
+		closeRecordPath();
+	}
+});
 
 
 /* Dashboard - check for a newer record engine, and update to it. Nothing

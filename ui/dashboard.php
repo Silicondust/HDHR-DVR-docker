@@ -117,42 +117,157 @@
 
 	function loadServerParamPane($serverConfig) {
 		$htmlStr  = dvruiTemplate('dashboard_params.html');
-		if ($serverConfig->configFileExists()) {
-			$serverParamEntry = dvruiTemplate('dashboard_ctrls_entry_ro.html');
-			$serverParamEntry = str_replace('<!-- dvrui_param_name -->', 'Config File Location', $serverParamEntry);
-			$serverParamEntry = str_replace('<!-- dvrui_param_value -->', $serverConfig->getConfigFileName(), $serverParamEntry);
-			$htmlStr = str_replace('<!-- dvrui_config_file_name -->', $serverParamEntry, $htmlStr);
-
-			$serverParamEntry = dvruiTemplate('dashboard_ctrls_entry_wr.html');
-			$serverParamEntry = str_replace('<!-- dvrui_param_name -->', 'RecordPath', $serverParamEntry);
-			$serverParamEntry = str_replace('<!-- dvrui_param_value -->', $serverConfig->getRecordPath(), $serverParamEntry);
-			$htmlStr = str_replace('<!-- dvrui_config_recordpath_value -->', $serverParamEntry, $htmlStr);
-
-			$serverParamEntry = dvruiTemplate('dashboard_ctrls_entry_wr.html');
-			$serverParamEntry = str_replace('<!-- dvrui_param_name -->', 'RecordStreamsMax', $serverParamEntry);
-			$serverParamEntry = str_replace('<!-- dvrui_param_value -->', $serverConfig->getRecordStreamsMax(), $serverParamEntry);
-			$htmlStr = str_replace('<!-- dvrui_config_recordstreamsmax_value -->', $serverParamEntry, $htmlStr);
-
-			$serverParamEntry = dvruiTemplate('dashboard_ctrls_entry_wr.html');
-			$serverParamEntry = str_replace('<!-- dvrui_param_name -->', 'Port', $serverParamEntry);
-			$serverParamEntry = str_replace('<!-- dvrui_param_value -->', $serverConfig->getServerPort(), $serverParamEntry);
-			$htmlStr = str_replace('<!-- dvrui_config_port_value -->', $serverParamEntry, $htmlStr);
-
+		if (!$serverConfig->configFileExists()) {
+			return "ERROR: Can't Parse Config File: " . htmlspecialchars($serverConfig->getConfigFileName());
+		}
+		$params = array(
 			// the engine sets the StorageID - shown, not edited
-			$serverParamEntry = dvruiTemplate('dashboard_ctrls_entry_ro.html');
-			$serverParamEntry = str_replace('<!-- dvrui_param_name -->', 'StorageID', $serverParamEntry);
-			$serverParamEntry = str_replace('<!-- dvrui_param_value -->', $serverConfig->getStorageId(), $serverParamEntry);
-			$htmlStr = str_replace('<!-- dvrui_config_storage_value -->', $serverParamEntry, $htmlStr);
-
-			$serverParamEntry = dvruiTemplate('dashboard_ctrls_entry_wr.html');
-			$serverParamEntry = str_replace('<!-- dvrui_param_name -->', 'BetaEngine', $serverParamEntry);
-			$serverParamEntry = str_replace('<!-- dvrui_param_value -->', $serverConfig->getBetaEngine(), $serverParamEntry);
-			$htmlStr = str_replace('<!-- dvrui_config_beta -->', $serverParamEntry, $htmlStr);
-
-		} else {
-			$htmlStr = "ERROR: Can't Parse Config File: " . $serverConfig->getConfigFileName();
+			'dvrui_config_file_name' => array('ro', 'Config File Location', $serverConfig->getConfigFileName()),
+			'dvrui_config_recordpath_value' => array('path', 'RecordPath', $serverConfig->getRecordPath()),
+			'dvrui_config_recordstreamsmax_value' => array('wr', 'RecordStreamsMax', $serverConfig->getRecordStreamsMax()),
+			'dvrui_config_port_value' => array('wr', 'Port', $serverConfig->getServerPort()),
+			'dvrui_config_storage_value' => array('ro', 'StorageID', $serverConfig->getStorageId()),
+			'dvrui_config_beta' => array('wr', 'BetaEngine', $serverConfig->getBetaEngine()),
+		);
+		foreach ($params as $marker => $param) {
+			list($kind, $name, $value) = $param;
+			if ($kind == 'path') {
+				$entry = recordPathEntryHtml((string)$value);
+			} else {
+				$entry = dvruiTemplate($kind == 'ro' ? 'dashboard_ctrls_entry_ro.html' : 'dashboard_ctrls_entry_wr.html');
+				$entry = str_replace('<!-- dvrui_param_name -->', htmlspecialchars($name, ENT_QUOTES), $entry);
+				$entry = str_replace('<!-- dvrui_param_value -->', htmlspecialchars((string)$value, ENT_QUOTES), $entry);
+			}
+			$htmlStr = str_replace('<!-- ' . $marker . ' -->', $entry, $htmlStr);
 		}
 		return $htmlStr;
+	}
+
+	/*
+	 * RecordPath - a drop-down that browses the container's folders (see
+	 * browseFolders and toggleRecordPath in the page's script). Picking a folder
+	 * fills it in; the update button saves it with the other parameters.
+	 */
+	function recordPathEntryHtml($path) {
+		return "<div id='server_cfg_entry'><div id='server_params_text'>"
+			. "<div id='server_param_name'>RecordPath</div>"
+			. "<div id='server_param_detail' class='rp_detail'>"
+			. "<button type='button' class='server_param rp_field' id='RecordPath' data-path='" . htmlspecialchars($path, ENT_QUOTES) . "'"
+			. " aria-haspopup='dialog' aria-expanded='false' title='Choose the folder the record engine records to'"
+			. " onclick='toggleRecordPath()'><span class='rp_value'>" . htmlspecialchars($path) . "</span>"
+			. "<span class='rp_caret' aria-hidden='true'>&#x25BE;</span></button>"
+			. "<div id='rp_panel' class='rp_panel' role='dialog' aria-label='Choose the RecordPath' hidden></div>"
+			. "</div></div></div>";
+	}
+
+	// folders not worth showing at the top - they aren't real folders
+	function recordPathHidden() {
+		return array('/proc', '/sys', '/dev', '/run');
+	}
+
+	/* /a/b/../c/ => /a/c - without following links, so /HDHomeRunDVR/recordings
+	 * stays as it is rather than becoming /dvrrec */
+	function recordPathNormal($path) {
+		$parts = array();
+		foreach (explode('/', str_replace('\\', '/', (string)$path)) as $part) {
+			if ($part === '' || $part === '.') {
+				continue;
+			}
+			if ($part === '..') {
+				array_pop($parts);
+			} else {
+				$parts[] = $part;
+			}
+		}
+		return '/' . implode('/', $parts);
+	}
+
+	/*
+	 * The folder browser for the RecordPath drop-down - the folders in $path (or
+	 * the nearest folder above it that exists), with a link for each folder above
+	 * it, and a warning if it isn't on a volume (recordings there would be lost
+	 * when the container is recreated)
+	 */
+	function browseFolders($path = '') {
+		$tab = new DVRUI_AjaxResponse();
+		$path = recordPathNormal(trim((string)$path) == '' ? '/HDHomeRunDVR/recordings' : $path);
+		while ($path != '/' && !@is_dir($path)) {
+			$path = recordPathNormal(dirname($path));
+		}
+		$tab->setHtml('rp_panel', browseFoldersHtml($path, recordPathFolders($path)));
+		return $tab->getString();
+	}
+
+	/* the folders in $path, sorted (null if it can't be read) */
+	function recordPathFolders($path) {
+		$names = @scandir($path);
+		if ($names === false) {
+			return null;
+		}
+		$folders = array();
+		foreach ($names as $name) {
+			if ($name === '' || $name[0] == '.') {
+				continue;
+			}
+			$full = rtrim($path, '/') . '/' . $name;
+			if (@is_dir($full) && !in_array($full, recordPathHidden())) {
+				$folders[] = $name;
+			}
+		}
+		natcasesort($folders);
+		return array_values($folders);
+	}
+
+	/* is $path on a volume (a mount other than the container's own /) */
+	function recordPathOnVolume($path) {
+		if (!function_exists('diagReadMounts') || !@is_readable('/proc/mounts')) {
+			return true;	// can't tell - don't warn
+		}
+		$real = @realpath($path);
+		$mount = diagMountFor(diagReadMounts(), $real !== false ? $real : $path);
+		$f = explode(' ', $mount);
+		return !(count($f) >= 2 && $f[1] == '/');
+	}
+
+	function browseFoldersHtml($path, $folders) {
+		$attr = function($p) { return " data-path='" . htmlspecialchars($p, ENT_QUOTES) . "'"; };
+		// the path, each folder in it a link to go back up to it
+		$h = "<div class='rp_crumbs'><button type='button' class='rp_crumb" . ($path == '/' ? ' rp_here' : '') . "'"
+			. $attr('/') . " onclick='rpOpen(this)'>/</button>";
+		$sofar = '';
+		$parts = array_values(array_filter(explode('/', $path), 'strlen'));
+		foreach ($parts as $i => $part) {
+			$sofar .= '/' . $part;
+			$h .= ($i > 0 ? "<span class='rp_sep'>/</span>" : '')
+				. "<button type='button' class='rp_crumb" . ($i == count($parts) - 1 ? ' rp_here' : '') . "'" . $attr($sofar)
+				. " onclick='rpOpen(this)'>" . htmlspecialchars($part) . "</button>";
+		}
+		$h .= "</div>";
+		if (!recordPathOnVolume($path)) {
+			$h .= "<p class='rp_warn'>This folder is inside the container, not on a volume - recordings here would be lost"
+				. " when the container is recreated. Use the recordings volume (/dvrrec) or another volume.</p>";
+		}
+		$h .= "<ul class='rp_list'>";
+		if ($path != '/') {
+			$h .= "<li><button type='button' class='rp_dir rp_up'" . $attr(recordPathNormal(dirname($path)))
+				. " onclick='rpOpen(this)'><span class='rp_icon' aria-hidden='true'>&#x2191;</span>Up a folder</button></li>";
+		}
+		if ($folders === null) {
+			$h .= "<li class='rp_none'>Unable to read this folder.</li>";
+		} elseif (count($folders) == 0) {
+			$h .= "<li class='rp_none'>No folders in here.</li>";
+		}
+		foreach ((array)$folders as $name) {
+			$h .= "<li><button type='button' class='rp_dir'" . $attr(rtrim($path, '/') . '/' . $name) . " onclick='rpOpen(this)'>"
+				. "<span class='rp_icon' aria-hidden='true'>&#x1F4C1;</span>" . htmlspecialchars($name) . "</button></li>";
+		}
+		$h .= "</ul><div class='rp_actions'>"
+			. "<button type='button' class='modal_button rp_volume'" . $attr('/HDHomeRunDVR/recordings')
+			. " title='/HDHomeRunDVR/recordings - the recordings volume (/dvrrec)' onclick='rpOpen(this)'>Recordings volume</button>"
+			. "<button type='button' class='modal_button' onclick='closeRecordPath()'>Cancel</button>"
+			. "<button type='button' class='modal_button rp_use'" . $attr($path) . " onclick='rpUse(this)'>Use this folder</button>"
+			. "</div>";
+		return $h;
 	}
 	
 	function loadHDHRPane() {
@@ -372,6 +487,16 @@
 		
 		//create output
 		$serverConfig = new DVRUI_Engine_Config();
+
+		// the RecordPath has to be a folder that's there (the drop-down only picks those)
+		$path = trim((string)$path);
+		if ($path == '' || !@is_dir($path)) {
+			$result = ob_get_contents();
+			ob_end_clean();
+			$tab->output($result);
+			$tab->message('Unable to save - the RecordPath ' . $path . ' is not a folder in the container', 'error');
+			return $tab->getString();
+		}
 
 		error_log('Updating Config File: '. $port . ' | ' . $streams . ' | ' . $path . ' | ' . $beta);
 		$serverConfig->setRecordPath($path);

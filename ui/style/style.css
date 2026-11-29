@@ -1395,22 +1395,37 @@ a.active {
 #server_params_text {
   width: 100%;
 }
-textarea.server_param {
-  background: #EAEEF2;
+/* a single line, a fixed size */
+.server_param,
+input.server_param[type="text"] {
+  display: block;
+  box-sizing: border-box;
   width: 100%;
   height: 100%;
+  margin: 0;
+  padding: 0 10px;
+  font-family: monospace;
+  font-size: 13px;
+  text-align: left;
   color: black;
   background-color: #dbe4ef;
-  padding: 5px 5px 0px 10px;
+  border: solid 1px #8a9bb0;
   box-shadow: 2px 2px 2px black;
+}
+.server_param:focus,
+input.server_param[type="text"]:focus {
+  outline: solid 2px #96D0F7;
+  outline-offset: -2px;
 }
 /* read-only parameters (StorageID, config file location) - darker, so they
  * don't look editable */
-textarea.server_param:disabled {
+input.server_param.server_param_ro[type="text"] {
   background-color: #b4c1d1;
   color: #2a2a2a;
   cursor: default;
-  resize: none;
+}
+input.server_param.server_param_ro[type="text"]:focus {
+  outline: none;
 }
 #server_param_name {
   color: white;
@@ -3532,4 +3547,142 @@ h4.nr_series_title {
 #logo_copyright a:focus-visible {
   text-decoration: underline;
   outline: none;
+}
+/* Dashboard RecordPath - a drop-down folder browser (see recordPathEntryHtml) */
+.rp_detail {
+  position: relative;
+}
+.server_param.rp_field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.rp_field .rp_value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rp_field .rp_caret {
+  flex: none;
+  color: #3a4f6e;
+  font-size: 14px;
+}
+.rp_field:hover {
+  background-color: #eaf0f7;
+}
+/* picked, but not saved yet */
+.server_param.rp_field.rp_changed {
+  border-color: #e0a23a;
+  outline: solid 1px #e0a23a;
+  outline-offset: -2px;
+}
+.rp_panel {
+  position: absolute;
+  z-index: 50;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  text-align: left;
+  color: #dbe4ef;
+  background: #1e2a3c;
+  border: solid 1px #5577a0;
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.7);
+}
+.rp_loading,
+.rp_none {
+  color: #aab6c6;
+  padding: 4px 2px;
+}
+.rp_crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  margin-bottom: 8px;
+  font-family: monospace;
+  font-size: 13px;
+}
+.rp_crumb {
+  font: inherit;
+  color: #8cc4ff;
+  background: none;
+  border: none;
+  border-radius: 3px;
+  padding: 2px 4px;
+  cursor: pointer;
+}
+.rp_crumb:hover,
+.rp_crumb:focus-visible {
+  background: #2c3b52;
+  outline: none;
+}
+.rp_crumb.rp_here {
+  color: white;
+  font-weight: bold;
+}
+.rp_sep {
+  color: #8a95a5;
+}
+.rp_warn {
+  margin: 0 0 8px 0;
+  padding: 6px 10px;
+  line-height: 1.4;
+  color: #f3e3b5;
+  background: rgba(200, 150, 40, 0.15);
+  border: solid 1px #a07a2a;
+  border-radius: 6px;
+}
+.rp_list {
+  list-style: none;
+  margin: 0 0 10px 0;
+  padding: 0;
+  max-height: 240px;
+  overflow-y: auto;
+  border: solid 1px #2c3b52;
+  border-radius: 4px;
+  scrollbar-color: #5577a0 #1a2433;
+  scrollbar-width: thin;
+}
+.rp_list li + li {
+  border-top: solid 1px #2c3b52;
+}
+.rp_dir {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  font: inherit;
+  text-align: left;
+  color: #dbe4ef;
+  background: none;
+  border: none;
+  padding: 5px 8px;
+  cursor: pointer;
+}
+.rp_dir:hover,
+.rp_dir:focus-visible {
+  background: #3a4f6e;
+  outline: none;
+}
+.rp_dir.rp_up {
+  color: #aab6c6;
+}
+.rp_icon {
+  flex: none;
+  width: 18px;
+  text-align: center;
+}
+.rp_actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.rp_actions .rp_volume {
+  margin-right: auto;
 }

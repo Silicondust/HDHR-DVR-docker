@@ -27,7 +27,7 @@
 
 	/* The PHP functions the page can call (see dvruiCall in hdhomerundvr_ui.js) */
 	$exported = array('getLogFile', 'updateServerConfig', 'openDashboard', 'openDiagnosticsPage',
-		'checkEngineUpdate', 'updateEngine', 'engineVersion', 'openSettingsPage', 'saveSetting', 'clearApiCache', 'dvrStatus', 'openReleaseNotes');
+		'checkEngineUpdate', 'updateEngine', 'engineVersion', 'openSettingsPage', 'saveSetting', 'clearApiCache', 'dvrStatus', 'openReleaseNotes', 'browseFolders');
 	// The Recordings and series pages (and their actions) are only in the full UI -
 	// DVRUI_ENABLE=minimal is the Dashboard and Diagnostics. Functions that aren't
 	// exported can't be called, so they aren't just hidden.
