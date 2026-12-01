@@ -3919,8 +3919,26 @@ h4.nr_series_title {
 .tn_summary_note {
   color: #8a95a5;
 }
+/* The channels fit the page's width (at least 1080px - see DVR-41); if they
+ * ever don't, the list scrolls sideways rather than cut off the last column */
 #tuner_list {
   padding: 0 10px 10px 5px;
+  overflow-x: auto;
+}
+/* narrower signal bars in the table than in the tuner boxes */
+table.tn_channels .tn_seg {
+  gap: 1px;
+}
+table.tn_channels .tn_seg i {
+  width: 4px;
+}
+table.tn_channels .tn_seg b {
+  min-width: 34px;
+}
+/* Status wraps ("Not found in the last scan") rather than widen the table */
+table.tn_channels td.tn_status {
+  white-space: normal;
+  min-width: 64px;
 }
 table.tn_channels {
   width: 100%;
@@ -3936,12 +3954,12 @@ table.tn_channels th {
   font-weight: normal;
   color: #8a95a5;
   background: #172131;
-  padding: 6px 8px;
+  padding: 6px 6px;
   white-space: nowrap;
 }
 table.tn_channels td {
   height: 22px;
-  padding: 3px 8px;
+  padding: 3px 6px;
   border-top: solid 1px #2c3b52;
   white-space: nowrap;
 }
@@ -4028,8 +4046,8 @@ tr.tn_live .tn_status {
 /* Tuner page "On now" - the programme on now from the guide, and what's next */
 table.tn_channels td.tn_onnow {
   white-space: normal;
-  min-width: 200px;
-  max-width: 280px;
+  min-width: 180px;
+  max-width: 240px;
 }
 .tn_now {
   color: white;
