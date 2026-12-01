@@ -168,7 +168,15 @@ class DVRUI_HDHRjson {
 				$this->log('Skipping ' . $ip . ' (' . $source . ') - discover.json not available');
 				continue;
 			}
-			$this->log('Found ' . $this->val($info, $this->hdhrkey_devID, 'device') . ' at ' . $ip . ' (' . $source . ')');
+			// an address it wasn't found at before (e.g. its link-local IPv6 one)
+			$devID = $this->val($info, $this->hdhrkey_devID, null);
+			$storageID = $this->val($info, $this->hdhrkey_storageID, null);
+			$name = ($devID !== null) ? $devID : (($storageID !== null) ? $storageID : 'device');
+			if ($this->already_found($devID, $storageID)) {
+				$this->log('Found ' . $name . ' at ' . $ip . ' (' . $source . ') - already found');
+				continue;
+			}
+			$this->log('Found ' . $name . ' at ' . $ip . ' (' . $source . ')');
 			$info[$this->hdhrkey_localIP] = $ip;
 			$this->add_device($this->scope_urls($info, $baseURL), $source, null);
 		}

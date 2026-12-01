@@ -151,7 +151,7 @@ class DVRUI_HDHRdiscover {
 			return $result;
 		}
 		foreach ($ifs as $name => $if) {
-			if ((isset($if['up']) && !$if['up']) || empty($if['unicast'])) {
+			if ((isset($if['up']) && !$if['up']) || empty($if['unicast']) || !self::lan_interface($name)) {
 				continue;
 			}
 			foreach ($if['unicast'] as $addr) {
@@ -171,6 +171,28 @@ class DVRUI_HDHRdiscover {
 			}
 		}
 		return $result;
+	}
+
+	/*
+	 * Whether discovery should use an interface - not one that only leads to
+	 * containers or VMs on this host, and not a port of a bridge or bond.
+	 * On a NAS such as Unraid, with host networking, the host's addresses are on
+	 * the bridge (br0), but a port (eth2) can still have its own link-local IPv6
+	 * address: a multicast sent through the port reaches the LAN, but replies to
+	 * a connection made through it arrive on the bridge, so discover.json can't
+	 * be read that way (DVR-3). Container and VM interfaces: veth*, docker0,
+	 * Docker networks (br-<id>), libvirt (virbr*, vnet*). A port is an interface
+	 * with a master in /sys/class/net (Linux - elsewhere only the names count).
+	 */
+	public static function lan_interface($name) {
+		$name = (string)$name;
+		if (preg_match('/^(veth|docker\d|br-[0-9a-f]{12}$|virbr\d|vnet\d)/', $name)) {
+			return false;
+		}
+		if (preg_match('/^[A-Za-z0-9_.:-]+$/', $name) && file_exists('/sys/class/net/' . $name . '/master')) {
+			return false;
+		}
+		return true;
 	}
 
 	/* fe80::/10 */
@@ -253,7 +275,7 @@ class DVRUI_HDHRdiscover {
 			$ifs = net_get_interfaces();
 			if (is_array($ifs)) {
 				foreach ($ifs as $name => $if) {
-					if (empty($if['unicast'])) {
+					if (empty($if['unicast']) || !self::lan_interface($name)) {
 						continue;
 					}
 					foreach ($if['unicast'] as $addr) {

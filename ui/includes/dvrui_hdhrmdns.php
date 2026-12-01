@@ -118,7 +118,8 @@ class DVRUI_HDHRmdns {
 		return $found;
 	}
 
-	/* Interfaces (not loopback) with an IPv4 address */
+	/* Interfaces (not loopback, containers', VMs' or bridge ports - see
+	 * DVRUI_HDHRdiscover::lan_interface) with an IPv4 address */
 	private function ipv4_interfaces() {
 		$result = array();
 		if (!function_exists('net_get_interfaces')) {
@@ -129,7 +130,7 @@ class DVRUI_HDHRmdns {
 			return $result;
 		}
 		foreach ($ifs as $name => $if) {
-			if ((isset($if['up']) && !$if['up']) || empty($if['unicast'])) {
+			if ((isset($if['up']) && !$if['up']) || empty($if['unicast']) || !DVRUI_HDHRdiscover::lan_interface($name)) {
 				continue;
 			}
 			foreach ($if['unicast'] as $addr) {
