@@ -1563,8 +1563,13 @@ a.active {
 html {
   overflow-y: hidden;
 }
+/* 100dvh is the part of the window you can see. 100vh on Android is the height
+ * with the address bar hidden, so the bottom of each page - e.g. the last
+ * channels on the Tuner page - was under the bar and couldn't be scrolled to,
+ * as the page itself doesn't scroll (DVR-37). Browsers without dvh keep 100vh. */
 #wrapper {
   height: 100vh;
+  height: 100dvh;
   box-sizing: border-box;
   padding-bottom: var(--status-h, 24px);
   display: flex;
