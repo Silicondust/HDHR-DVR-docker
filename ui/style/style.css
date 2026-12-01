@@ -3975,6 +3975,28 @@ table.tn_channels .tn_logo {
 .tn_badge.tn_drm {
   background: #6e2a2e;
 }
+.tn_badge.tn_uhd {
+  color: #1b2333;
+  background: #e0b84a;
+  font-weight: bold;
+}
+.tn_badge.tn_inet {
+  background: #22606a;
+}
+/* hidden by the user, or not subscribed - listed, but greyed out */
+tr.tn_off td {
+  color: #6f7a8a;
+}
+tr.tn_off td.tn_chname {
+  color: #8a95a5;
+}
+tr.tn_off .tn_logo img,
+tr.tn_off .tn_badge {
+  opacity: 0.5;
+}
+tr.tn_off .tn_status {
+  font-style: italic;
+}
 tr.tn_notfound td {
   color: #8a95a5;
 }

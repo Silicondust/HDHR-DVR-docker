@@ -16,8 +16,10 @@
 	 * DeviceID). Everything is read from the tuner, nothing on it is changed:
 	 *   discover.json         model, firmware, tuner count (not the DeviceAuth)
 	 *   lineup_status.json    the signal source (Antenna/Cable) and the channel scan
-	 *   lineup.json?tuning    the channels - codecs, HD, favourite, multiplex, and the
-	 *                         signal from the last channel scan
+	 *   lineup.json?tuning&show=all
+	 *                         every channel, hidden and not subscribed too - codecs,
+	 *                         HD/4K, favourite, multiplex, and the signal from the
+	 *                         last channel scan (lineup.json's shapes are in DVR-39)
 	 *   status.json           what each tuner is doing now, with its live signal
 	 *   control protocol      the hardware model, channel maps and modulations
 	 *   api.hdhomerun.com     channel logos (the guide)
@@ -104,7 +106,7 @@
 			'discover' => $base . '/discover.json',
 			'status' => $base . '/status.json',
 			'lineup_status' => $base . '/lineup_status.json',
-			'lineup' => $lineupUrl . (strpos($lineupUrl, '?') === false ? '?' : '&') . 'tuning'));
+			'lineup' => $lineupUrl . (strpos($lineupUrl, '?') === false ? '?' : '&') . 'tuning&show=all'));
 		$discover = is_array($got['discover']) ? $got['discover'] : array();
 		$lineup = is_array($got['lineup']) ? $got['lineup'] : null;
 		$host = parse_url($base, PHP_URL_HOST);
@@ -228,6 +230,13 @@
 			$current = isset($control['/tuner0/channelmap']) ? $control['/tuner0/channelmap'] : '';
 			$rows[] = array('Channel maps', implode(', ', $features['ChannelMaps']) . ($current != '' ? ' - using ' . $current : ''));
 		}
+		if (is_array($lineupStatus) && isset($lineupStatus['NetworkID'])) {
+			/* DVB-C: the network the channel scan uses, of those seen in the NIT */
+			$selected = tunerField($lineupStatus, 'NetworkID', '0');
+			$seen = (isset($lineupStatus['NetworkIDList']) && is_array($lineupStatus['NetworkIDList'])) ? $lineupStatus['NetworkIDList'] : array();
+			$rows[] = array('Network ID', ((int)$selected == 0 ? 'None selected' : $selected)
+				. (count($seen) > 0 ? ' (seen: ' . implode(', ', $seen) . ')' : ''));
+		}
 		if (is_array($lineupStatus)) {
 			$rows[] = array('Channel scan', tunerScanText($lineupStatus));
 		}
@@ -289,6 +298,9 @@
 		if (preg_match('/8vsb/', $mod)) return 'ATSC';
 		if (preg_match('/isdbt/', $mod)) return 'ISDB-T';
 		if (preg_match('/qam/', $mod)) return 'QAM (cable)';
+		if ($mod == 'inet') return 'Internet';
+		if (preg_match('/^auto/', $mod)) return 'Auto';
+		if ($mod == 'none') return '';
 		return strtoupper($mod);
 	}
 
@@ -356,37 +368,108 @@
 			. str_repeat("<i class='on'></i>", $lit) . str_repeat('<i></i>', 10 - $lit) . "<b>" . $pct . "%</b></span>";
 	}
 
+	/*
+	 * What lineup.json?show=all says about a channel (see DVR-39 for its shapes):
+	 *   'state'  unsubscribed - a scanned channel the tuner can't play (Subscribed:0 -
+	 *                           no codecs, flags, signal or URL)
+	 *            hidden       - hidden by the user (Enabled:0)
+	 *            demo         - an online channel shown as a demo (Demo:1)
+	 *            online       - an internet channel (Modulation inet), so no signal
+	 *            found / notfound - a scanned channel, with or without a signal
+	 *                           reading from the last channel scan
+	 *   'status' the Status column's text for it
+	 *   'off'    hidden or not subscribed - shown greyed out
+	 *   'kind'   tv, radio, or '' when not known (not subscribed, or codecs the
+	 *            tuner doesn't name)
+	 */
+	function tunerChannelState($c) {
+		$hasSignal = !(tunerField($c, 'SignalStrength') === '' && tunerField($c, 'SignalQuality') === '');
+		if (tunerField($c, 'Subscribed') === '0') {
+			$state = 'unsubscribed'; $status = 'Not subscribed';
+		} elseif (tunerField($c, 'Enabled') === '0') {
+			$state = 'hidden'; $status = 'Hidden';
+		} elseif (tunerField($c, 'Demo') === '1') {
+			$state = 'demo'; $status = 'Demo (online)';
+		} elseif (strtolower(tunerField($c, 'Modulation')) == 'inet') {
+			$state = 'online'; $status = 'Online channel';
+		} elseif ($hasSignal) {
+			$state = 'found'; $status = 'Found';
+		} else {
+			$state = 'notfound'; $status = 'Not found in the last scan';
+		}
+		$kind = (tunerField($c, 'VideoCodec') != '') ? 'tv' : ((tunerField($c, 'AudioCodec') != '') ? 'radio' : '');
+		return array('state' => $state, 'status' => $status, 'kind' => $kind,
+			'off' => ($state == 'unsubscribed' || $state == 'hidden'));
+	}
+
+	/* a codec as shown - array(short name, full name for the tooltip) */
+	function tunerCodecName($codec, $video) {
+		static $names = array(
+			'MPEG2' => array('MPEG-2', 'MPEG-2 video'),
+			'H264' => array('H.264/AVC', 'H.264 / AVC video'),
+			'HEVC' => array('HEVC', 'H.265 / HEVC video'),
+			'AC3' => array('AC-3', 'Dolby Digital (AC-3) audio'),
+			'AAC' => array('AAC', 'AAC audio'),
+			'MPEG' => array('MPEG', 'MPEG-1 Layer II audio'),
+			'AC4' => array('AC-4', 'Dolby AC-4 audio'));
+		$key = strtoupper((string)$codec);
+		if (isset($names[$key])) {
+			return $names[$key];
+		}
+		return array((string)$codec, (string)$codec . ($video ? ' video' : ' audio'));
+	}
+
 	function tunerChannelsSummary($lineup, $guide) {
 		if (!is_array($lineup)) {
 			return '';
 		}
-		$tv = 0; $hd = 0; $radio = 0; $missing = 0; $fav = 0;
+		$n = array('tv' => 0, 'hd' => 0, 'uhd' => 0, 'radio' => 0, 'fav' => 0, 'notfound' => 0,
+			'online' => 0, 'hidden' => 0, 'unsubscribed' => 0, 'guide' => 0);
 		foreach ($lineup as $c) {
 			$c = (array)$c;
-			if (tunerField($c, 'VideoCodec') != '') { $tv++; } else { $radio++; }
-			if ((int)tunerField($c, 'HD', '0') == 1) { $hd++; }
-			if ((int)tunerField($c, 'Favorite', '0') == 1) { $fav++; }
-			if (tunerField($c, 'SignalStrength') === '' && tunerField($c, 'SignalQuality') === '') { $missing++; }
+			$s = tunerChannelState($c);
+			if ($s['off']) {
+				$n[$s['state']]++;
+				continue;
+			}
+			if ($s['kind'] == 'tv') { $n['tv']++; }
+			if ($s['kind'] == 'radio') { $n['radio']++; }
+			$hd = (int)tunerField($c, 'HD', '0');
+			if ($hd == 1) { $n['hd']++; }
+			if ($hd == 2) { $n['uhd']++; }
+			if ((int)tunerField($c, 'Favorite', '0') == 1) { $n['fav']++; }
+			if ($s['state'] == 'notfound') { $n['notfound']++; }
+			if ($s['state'] == 'online' || $s['state'] == 'demo') { $n['online']++; }
+			if (isset($guide[tunerField($c, 'GuideNumber')])) { $n['guide']++; }
 		}
-		$parts = array(count($lineup) . ' channels', $tv . ' TV (' . $hd . ' HD)', $radio . ' radio');
-		if ($fav > 0) {
-			$parts[] = $fav . ' favourite' . ($fav == 1 ? '' : 's');
+		$shown = count($lineup) - $n['hidden'] - $n['unsubscribed'];
+		$hdText = array($n['hd'] . ' HD');
+		if ($n['uhd'] > 0) { $hdText[] = $n['uhd'] . ' 4K'; }
+		$parts = array($shown . ' channels', $n['tv'] . ' TV (' . implode(', ', $hdText) . ')', $n['radio'] . ' radio');
+		if ($n['online'] > 0) {
+			$parts[] = $n['online'] . ' online';
 		}
-		if ($missing > 0) {
-			$parts[] = $missing . ' not found in the last channel scan';
+		if ($n['fav'] > 0) {
+			$parts[] = $n['fav'] . ' favourite' . ($n['fav'] == 1 ? '' : 's');
 		}
-		$withGuide = 0;
-		foreach ($lineup as $c) {
-			if (isset($guide[tunerField((array)$c, 'GuideNumber')])) { $withGuide++; }
+		if ($n['notfound'] > 0) {
+			$parts[] = $n['notfound'] . ' not found in the last channel scan';
 		}
 		if (count($guide) > 0) {
-			$parts[] = $withGuide . ' with guide data (as of ' . date('H:i') . ')';
+			$parts[] = $n['guide'] . ' with guide data (as of ' . date('H:i') . ')';
+		}
+		if ($n['hidden'] > 0) {
+			$parts[] = $n['hidden'] . ' hidden';
+		}
+		if ($n['unsubscribed'] > 0) {
+			$parts[] = $n['unsubscribed'] . ' not subscribed';
 		}
 		return "<div id='tuner_summary'><span>" . htmlspecialchars(implode(' · ', $parts)) . "</span>"
 			. "<span class='tn_summary_note'>Signal is from the last channel scan, or live while a tuner is on the channel.</span></div>";
 	}
 
-	/* the channels, in channel number order */
+	/* the channels, in channel number order - hidden and not subscribed ones too,
+	 * greyed out */
 	function tunerChannelsHtml($lineup, $guide) {
 		if (!is_array($lineup)) {
 			return "<p class='recorded_msg'>Unable to get the channels from the tuner.</p>";
@@ -401,47 +484,93 @@
 			. "<th>On now</th><th>Codec</th><th>Multiplex</th><th>Strength</th><th>Quality</th><th>Status</th></tr></thead><tbody>";
 		foreach ($lineup as $c) {
 			$c = (array)$c;
+			$s = tunerChannelState($c);
 			$num = tunerField($c, 'GuideNumber');
-			$video = tunerField($c, 'VideoCodec');
 			$ss = tunerField($c, 'SignalStrength');
 			$snq = tunerField($c, 'SignalQuality');
-			$found = !($ss === '' && $snq === '');
+
 			$badges = '';
-			if ($video == '') {
+			if ($s['kind'] == 'radio') {
 				$badges .= "<span class='tn_badge tn_radio'>Radio</span>";
 			}
-			if ((int)tunerField($c, 'HD', '0') == 1) {
+			$hd = (int)tunerField($c, 'HD', '0');
+			if ($hd == 2) {
+				$badges .= "<span class='tn_badge tn_uhd' title='Ultra HD'>4K</span>";
+			} elseif ($hd == 1) {
 				$badges .= "<span class='tn_badge tn_hd'>HD</span>";
 			}
 			if ((int)tunerField($c, 'Favorite', '0') == 1) {
 				$badges .= "<span class='tn_badge tn_fav' title='Favourite'>&#9733;</span>";
 			}
-			foreach (array('DRM' => 'DRM', 'ConditionalAccess' => 'Encrypted') as $key => $text) {
-				if ((int)tunerField($c, $key, '0') == 1) {
-					$badges .= "<span class='tn_badge tn_drm'>" . $text . "</span>";
+			if ((int)tunerField($c, 'Internet', '0') == 1) {
+				$badges .= "<span class='tn_badge tn_inet' title='Needs an internet connection to play (ATSC 3.0 broadband)'>Broadband</span>";
+			}
+			if ((int)tunerField($c, 'DRM', '0') == 1) {
+				$badges .= "<span class='tn_badge tn_drm' title='Copy protected'>DRM</span>";
+			}
+
+			/* Codec - video / audio, just the audio for radio; nothing when not
+			 * subscribed (the tuner doesn't say) */
+			$codec = '';
+			$codecTip = array();
+			if ($s['state'] != 'unsubscribed') {
+				$names = array();
+				foreach (array('VideoCodec' => true, 'AudioCodec' => false) as $key => $isVideo) {
+					if (tunerField($c, $key) !== '') {
+						$name = tunerCodecName(tunerField($c, $key), $isVideo);
+						$names[] = $name[0];
+						$codecTip[] = $name[1];
+					}
+				}
+				if (count($names) > 0) {
+					$codec = implode(' / ', $names);
+				} else {
+					$codec = 'Unknown';
+					$codecTip[] = "The tuner doesn't name this channel's codecs";
 				}
 			}
+
+			/* Multiplex - frequency and standard, with the modulation, program, TSID,
+			 * ONID and PLPs in the tooltip; online channels have no multiplex */
+			$mod = tunerField($c, 'Modulation');
 			$freq = tunerField($c, 'Frequency');
-			$mux = ($freq !== '') ? tunerMhz($freq) . ' ' . tunerField($c, 'Modulation') : '';
-			$muxTitle = trim(($freq !== '' ? 'Program ' . tunerField($c, 'ProgramNumber') : '')
-				. (tunerField($c, 'TransportStreamID') !== '' ? ', TSID ' . tunerField($c, 'TransportStreamID') : '')
-				. (tunerField($c, 'OriginalNetworkID') !== '' ? ', ONID ' . tunerField($c, 'OriginalNetworkID') : ''), ', ');
+			$muxTip = array();
+			if ($s['state'] == 'online' || $s['state'] == 'demo' || strtolower($mod) == 'inet') {
+				$mux = 'Internet';
+			} else {
+				$mux = trim((((int)$freq > 0) ? tunerMhz($freq) : '') . ' ' . tunerModulationName($mod));
+				if ($mod !== '') { $muxTip[] = 'Modulation ' . $mod; }
+				if ($freq !== '') { $muxTip[] = 'Program ' . tunerField($c, 'ProgramNumber'); }
+				if (tunerField($c, 'TransportStreamID') !== '') { $muxTip[] = 'TSID ' . tunerField($c, 'TransportStreamID'); }
+				if (tunerField($c, 'OriginalNetworkID') !== '') { $muxTip[] = 'ONID ' . tunerField($c, 'OriginalNetworkID'); }
+				if (tunerField($c, 'PLPConfig') !== '') {
+					$plp = explode('+', tunerField($c, 'PLPConfig'));
+					$muxTip[] = (count($plp) > 1 ? 'PLPs ' : 'PLP ') . implode(', ', $plp);
+				}
+			}
+
 			$entry = isset($guide[$num]) ? $guide[$num] : null;
 			$logo = ($entry !== null && $entry['Logo'] !== '') ? "<img loading='lazy' alt='' src='" . htmlspecialchars($entry['Logo'], ENT_QUOTES) . "'"
 				. " onerror=\"this.style.display='none'\"/>" : '';
-			$codec = ($video != '' ? $video : '-') . ' / ' . tunerField($c, 'AudioCodec', '-');
+			$classes = array();
+			if ($s['state'] == 'notfound') { $classes[] = 'tn_notfound'; }
+			if ($s['off']) { $classes[] = 'tn_off'; }
 			$h .= "<tr data-ch='" . htmlspecialchars($num, ENT_QUOTES) . "' data-ss='" . htmlspecialchars($ss, ENT_QUOTES) . "'"
-				. " data-snq='" . htmlspecialchars($snq, ENT_QUOTES) . "'" . ($found ? '' : " class='tn_notfound'") . ">"
+				. " data-snq='" . htmlspecialchars($snq, ENT_QUOTES) . "' data-state='" . $s['state'] . "'"
+				. " data-status='" . htmlspecialchars($s['status'], ENT_QUOTES) . "'"
+				. (count($classes) > 0 ? " class='" . implode(' ', $classes) . "'" : '') . ">"
 				. "<td class='tn_logo'>" . $logo . "</td>"
 				. "<td class='tn_num'>" . htmlspecialchars($num) . "</td>"
 				. "<td class='tn_chname'>" . htmlspecialchars(tunerField($c, 'GuideName')) . "</td>"
 				. "<td class='tn_badges'>" . $badges . "</td>"
-				. "<td class='tn_onnow'>" . tunerOnNowHtml($entry) . "</td>"
-				. "<td class='tn_codec'>" . htmlspecialchars($codec) . "</td>"
-				. "<td class='tn_mux'" . ($muxTitle != '' ? " title='" . htmlspecialchars($muxTitle, ENT_QUOTES) . "'" : '') . ">" . htmlspecialchars($mux) . "</td>"
+				. "<td class='tn_onnow'>" . ($s['off'] ? '' : tunerOnNowHtml($entry)) . "</td>"
+				. "<td class='tn_codec'" . (count($codecTip) > 0 ? " title='" . htmlspecialchars(implode("\n", $codecTip), ENT_QUOTES) . "'" : '') . ">"
+				. htmlspecialchars($codec) . "</td>"
+				. "<td class='tn_mux'" . (count($muxTip) > 0 ? " title='" . htmlspecialchars(implode(', ', $muxTip), ENT_QUOTES) . "'" : '') . ">"
+				. htmlspecialchars($mux) . "</td>"
 				. "<td class='tn_ss'>" . tunerSegments($ss, 'Signal strength', false) . "</td>"
 				. "<td class='tn_snq'>" . tunerSegments($snq, 'Signal quality', false) . "</td>"
-				. "<td class='tn_status'>" . ($found ? 'Found' : 'Not found in the last scan') . "</td>"
+				. "<td class='tn_status'>" . htmlspecialchars($s['status']) . "</td>"
 				. "</tr>";
 		}
 		return $h . "</tbody></table>";

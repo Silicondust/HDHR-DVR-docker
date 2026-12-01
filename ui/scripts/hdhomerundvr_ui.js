@@ -1059,12 +1059,10 @@ function tunerApplyLive() {
 		if (!on && !wasLive) {
 			return;
 		}
-		var found = !this.classList.contains('tn_notfound');
 		this.classList.toggle('tn_live', !!on);
 		this.querySelector('.tn_ss').innerHTML = tunerSegHtml(on ? on.ss : this.getAttribute('data-ss'), 'Signal strength', !!on);
 		this.querySelector('.tn_snq').innerHTML = tunerSegHtml(on ? on.snq : this.getAttribute('data-snq'), 'Signal quality', !!on);
-		this.querySelector('.tn_status').textContent = on ? 'Live on ' + on.tuner
-			: (found ? 'Found' : 'Not found in the last scan');
+		this.querySelector('.tn_status').textContent = on ? 'Live on ' + on.tuner : (this.getAttribute('data-status') || '');
 	});
 }
 
