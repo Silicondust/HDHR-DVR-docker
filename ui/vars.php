@@ -23,6 +23,11 @@ final class DVRUI_Vars
 	const DVRUI_mdnsDiscover = true;    // look up hdhomerun.local with mDNS (IPv4, and IPv6 if enabled)
 	const DVRUI_ipv6Discover = true;    // UDP multicast (and mDNS) discovery over IPv6, when the container has IPv6
 	const DVRUI_cloudDiscover = true;
+	// Cloud discovery lists the devices that registered from this network's public
+	// address - over IPv4 or IPv6, whichever they used - so both are asked.
+	// api.hdhomerun.com answers over either, so it only lists the one used.
+	const DVRUI_cloudDiscoverIPv4 = "https://ipv4-api.hdhomerun.com/discover";
+	const DVRUI_cloudDiscoverIPv6 = "https://ipv6-api.hdhomerun.com/discover";
 	const DVRUI_startPadding = 60;      // seconds - the padding the New Rule dialog starts with
 	const DVRUI_endPadding = 60;
 	const DVRUI_sportsEndPadding = 1800; // seconds - end padding for sports (games run over)

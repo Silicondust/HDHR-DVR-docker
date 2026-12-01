@@ -259,7 +259,7 @@
   	$myhdhrurl = DVRUI_Vars::DVRUI_apiurl . 'discover';
   	$htmlStr .= "---------- CONNECTIVITY CHECKS --------------------------------------------------<br/>";
   	$htmlStr .= 'DVRUI_apiurl = ' . DVRUI_Vars::DVRUI_apiurl . "<br/>";
-  	$htmlStr .= 'Discover URL = ' . $myhdhrurl . "<br/>";
+  	$htmlStr .= 'Cloud discovery = ' . DVRUI_Vars::DVRUI_cloudDiscoverIPv4 . ', ' . DVRUI_Vars::DVRUI_cloudDiscoverIPv6 . "<br/>";
   	$apiport   = (parse_url($myhdhrurl, PHP_URL_SCHEME) == 'https') ? 443 : 80;
   	$file      = fsockopen (parse_url($myhdhrurl, PHP_URL_HOST), $apiport, $errno, $errstr, 10);
   	if (! $file) {

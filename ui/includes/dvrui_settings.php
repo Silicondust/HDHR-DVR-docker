@@ -31,7 +31,7 @@ function dvruiSettingsDefs() {
 			'Discover devices over IPv6 (multicast to ff02::176 and ff05::176, and mDNS over IPv6) when the container has IPv6.',
 			dvruiSettingDefault('DVRUI_ipv6Discover')),
 		'DVRUI_cloudDiscover' => array('Discovery', 'Cloud discovery',
-			'Ask the SiliconDust cloud (api.hdhomerun.com) for devices on this network that local discovery did not reach.',
+			'Ask the SiliconDust cloud for devices on this network that local discovery did not reach - over IPv4 and IPv6, as a device is only listed for the address it registered from.',
 			dvruiSettingDefault('DVRUI_cloudDiscover')),
 		'DVRUI_newRuleRecord' => array('Recording Rule Defaults', 'Record',
 			'What a new rule records - the New Rule dialog starts with this, and it can be changed there for each rule. New episodes only records episodes first aired on or after the day the rule is added.',

@@ -239,13 +239,31 @@ class DVRUI_HDHRjson {
 	}
 
 	/*
-	 * Cloud discovery - lists devices that share this network's public IP
+	 * Cloud discovery - lists devices that share this network's public address.
+	 * A device is listed for the address it registered from, IPv4 or IPv6, so both
+	 * ipv4-api and ipv6-api are asked (at the same time); api.hdhomerun.com would
+	 * only answer for whichever one the connection happened to use. IPv4's devices
+	 * come first, and one listed by both is only added once.
 	 */
 	private function discover_cloud() {
-		$hdhr_data = getJsonFromApi(DVRUI_Vars::DVRUI_apiurl . 'discover', $ok);
-		if (!is_array($hdhr_data)) {
-			$this->log($ok ? 'Cloud discovery returned no data' : 'Cloud discovery failed - the SiliconDust servers did not answer');
-			return;
+		$answers = getJsonFromApis(array(
+			'IPv4' => DVRUI_Vars::DVRUI_cloudDiscoverIPv4,
+			'IPv6' => DVRUI_Vars::DVRUI_cloudDiscoverIPv6), 2, $ok);
+		$hdhr_data = array();
+		foreach ($answers as $family => $list) {
+			if (!$ok[$family]) {
+				$this->log('Cloud discovery (' . $family . ') failed - no answer from '
+					. parse_url($family == 'IPv4' ? DVRUI_Vars::DVRUI_cloudDiscoverIPv4 : DVRUI_Vars::DVRUI_cloudDiscoverIPv6, PHP_URL_HOST)
+					. ($family == 'IPv6' ? ' (no IPv6 internet connection?)' : ''));
+				continue;
+			}
+			$count = is_array($list) ? count($list) : 0;
+			$this->log('Cloud discovery (' . $family . '): ' . ($count == 0
+				? 'no devices registered from this network\'s ' . $family . ' address'
+				: $count . ' device(s)'));
+			if (is_array($list)) {
+				$hdhr_data = array_merge($hdhr_data, $list);
+			}
 		}
 		foreach ($hdhr_data as $hdhr) {
 			if (!is_array($hdhr) || !array_key_exists($this->hdhrkey_discoverURL, $hdhr)) {
