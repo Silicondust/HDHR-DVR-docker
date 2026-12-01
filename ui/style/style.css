@@ -1758,8 +1758,14 @@ html {
 #series_episode_scroll {
   scrollbar-color: #5577a0 #172131;
 }
-/* confirmation dialog (showConfirm) - centred in the window over a dimmed page,
- * above everything including the status bar */
+/* dialogs (showConfirm, release notes, rule editor, New Rule) - centred in the
+ * window over a dimmed page, above everything including the status bar.
+ * The overlay is the part of the window you can see, so the tall dialogs are
+ * sized from it (max-height: 100%), not from vh: on Android 100vh is the height
+ * with the address bar hidden, which made them taller than the screen with
+ * Close out of reach (DVR-38). margin: auto centres the box but, unlike
+ * align-items: center, lets one that is still too big overflow downwards,
+ * where the overlay scrolls to it. */
 .modal_overlay {
   position: fixed;
   top: 0;
@@ -1767,10 +1773,14 @@ html {
   right: 0;
   bottom: 0;
   z-index: 1000;
+  box-sizing: border-box;
+  padding: 30px 20px;
+  overflow-y: auto;
   display: flex;
-  align-items: center;
-  justify-content: center;
   background: rgba(10, 15, 25, 0.65);
+}
+.modal_overlay > .modal_box {
+  margin: auto;
 }
 .modal_box {
   min-width: 360px;
@@ -2482,8 +2492,8 @@ html {
 /* Edit dialog */
 .modal_box.rule_editor {
   width: 640px;
-  max-width: calc(100vw - 40px);
-  max-height: calc(100vh - 60px);
+  max-width: 100%;
+  max-height: 100%;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -2668,7 +2678,7 @@ html {
  * the padding and Close stay at the bottom while the middle scrolls */
 .modal_box.rule_editor.rule_new {
   width: 720px;
-  height: calc(100vh - 60px);
+  height: 100%;
   max-height: 820px;
   gap: 10px;
 }
@@ -3395,8 +3405,8 @@ h4.nr_series_title {
 /* Release notes - the first time a new version is opened (see releasenotes.php) */
 .modal_box.release_notes {
   width: 680px;
-  max-width: calc(100vw - 40px);
-  max-height: calc(100vh - 60px);
+  max-width: 100%;
+  max-height: 100%;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
