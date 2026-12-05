@@ -65,7 +65,8 @@ jobs:
             echo "## Test build"
             echo "This is a **test build** of the next release, built from \`$(git rev-parse --short HEAD)\` on $(date -u +%Y-%m-%d). It's for trying out the changes before they are released - if something isn't right, please report it in [Issues](https://github.com/Silicondust/HDHR-DVR-docker/issues)."
             echo
-            echo "## Changes since ${last:+${last#v}}${last:-the first release}"
+            since="${last#v}"
+            echo "## Changes since ${since:-the first release}"
             git log --no-merges --format='- %s' "$range" -- . ':(exclude)VERSION' ':(exclude)tools' \
               | sed 's/[[:space:]]*$//'
           } > "$notes"
