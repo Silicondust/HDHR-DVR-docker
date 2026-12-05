@@ -1,0 +1,75 @@
+# .github/workflows/test.yml
+#
+# Copyright (c) 2026 Silicondust USA Inc.
+# Released under the MIT License - see LICENSE
+
+# Test builds of the next release, on ghcr.io only (never Docker Hub).
+#
+# While VERSION is a test version - the next release with -rc, e.g. 3.9.0-rc - each push
+# to master builds the image, smoke-tests it and pushes it as
+#   ghcr.io/silicondust/hdhrdvr-docker:test
+#   ghcr.io/silicondust/hdhrdvr-docker:<version>    (e.g. 3.9.0-rc - the latest build)
+# Its release notes are the changes since the last release, one line per commit (see
+# build-image.yml). With a release version in VERSION, a push does nothing here.
+#
+# To start testing: set VERSION and DVRUI_version in ui/vars.php to x.y.z-rc and push.
+# To release: set them to x.y.z, add ui/release_notes/x.y.z.md and publish the release -
+# release.yml moves the test tag on to the release too.
+# It can also be run by hand (Actions > Test image > Run workflow).
+name: Test image
+
+on:
+  push:
+    branches: [master]
+    paths-ignore:
+      - '**.md'
+      - 'tools/**'
+      - 'deploy/**'
+      - '.github/ISSUE_TEMPLATE/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+# a newer push replaces a test build still running
+concurrency:
+  group: test-image
+  cancel-in-progress: true
+
+env:
+  GHCR_IMAGE: ghcr.io/silicondust/hdhrdvr-docker
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tags: ${{ steps.version.outputs.tags }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Is VERSION a test version?
+        id: version
+        run: |
+          version=$(tr -d '[:space:]' < VERSION)
+          if ! echo "$version" | grep -Eq '^[0-9]+(\.[0-9]+){2}-rc$'; then
+            echo "::notice::VERSION is $version, not a test version (x.y.z-rc) - nothing to build"
+            exit 0
+          fi
+          if ! grep -q "DVRUI_version[[:space:]]*=\"$version\"" ui/vars.php; then
+            echo "::error::DVRUI_version in ui/vars.php is not $version"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tags=$GHCR_IMAGE:test,$GHCR_IMAGE:$version" >> "$GITHUB_OUTPUT"
+
+  image:
+    needs: check
+    if: needs.check.outputs.version != ''
+    uses: ./.github/workflows/build-image.yml
+    with:
+      version: ${{ needs.check.outputs.version }}
+      tags: ${{ needs.check.outputs.tags }}
+      test_notes: true

@@ -43,9 +43,10 @@
 		return $tab->getString();
 	}
 
-	/* a version number like 3.7.0 */
+	/* a version number like 3.7.0, or a test build's like 3.8.0-rc (before 3.8.0 in
+	 * version_compare, after 3.7.0) */
 	function releaseNotesValid($version) {
-		return preg_match('/^\d+(\.\d+){1,3}$/', (string)$version) === 1;
+		return preg_match('/^\d+(\.\d+){1,3}(-rc)?$/', (string)$version) === 1;
 	}
 
 	/* the versions with notes after $since (all of them up to $current when '') and

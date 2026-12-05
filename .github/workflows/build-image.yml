@@ -1,0 +1,157 @@
+# .github/workflows/build-image.yml
+#
+# Copyright (c) 2020 Rik Dunphy
+# Copyright (c) 2026 Silicondust USA Inc.
+# Released under the MIT License - see LICENSE
+
+# Builds the container image, smoke-tests it (amd64), then pushes it for amd64, arm64
+# and arm/v7 with the tags it's given. Called by release.yml (releases) and test.yml
+# (test builds) - not run on its own.
+name: Build image
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: The version in VERSION (e.g. 3.9.0 or 3.9.0-rc)
+        required: true
+        type: string
+      tags:
+        description: Comma-separated image tags to push
+        required: true
+        type: string
+      dockerhub:
+        description: Log in to Docker Hub (a tag is on docker.io)
+        required: false
+        type: boolean
+        default: false
+      test_notes:
+        description: Write ui/release_notes/<version>.md from the commits since the last release
+        required: false
+        type: boolean
+        default: false
+    secrets:
+      DOCKERHUB_USERNAME:
+        required: false
+      DOCKERHUB_TOKEN:
+        required: false
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  PLATFORMS: linux/amd64,linux/arm64,linux/arm/v7
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0        # the tags, for the test build's release notes
+
+      # A test build's notes are the changes since the last release - one line per
+      # commit. Only in the image: they aren't committed.
+      - name: Release notes for the test build
+        if: inputs.test_notes
+        run: |
+          version="${{ inputs.version }}"
+          notes="ui/release_notes/$version.md"
+          last=$(git tag --list 'v[0-9]*' --sort=-version:refname | grep -v -- '-' | head -n 1)
+          range="${last:+$last..}HEAD"
+          {
+            echo "## Test build"
+            echo "This is a **test build** of the next release, built from \`$(git rev-parse --short HEAD)\` on $(date -u +%Y-%m-%d). It's for trying out the changes before they are released - if something isn't right, please report it in [Issues](https://github.com/Silicondust/HDHR-DVR-docker/issues)."
+            echo
+            echo "## Changes since ${last:+${last#v}}${last:-the first release}"
+            git log --no-merges --format='- %s' "$range" -- . ':(exclude)VERSION' ':(exclude)tools' \
+              | sed 's/[[:space:]]*$//'
+          } > "$notes"
+          cat "$notes"
+          {
+            echo "### Release notes in the image"
+            echo
+            cat "$notes"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      # amd64 first, loaded locally, to check the UI comes up before anything is pushed
+      - name: Build for the smoke test (amd64)
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          tags: hdhrdvr-docker:smoke
+          # new for every build, so the packages are Alpine's latest rather than
+          # the build cache's (see PKG_REFRESH in the Dockerfile) - the same value
+          # as the push below, so it reuses these layers for amd64
+          build-args: |
+            PKG_REFRESH=${{ inputs.version }}-${{ github.run_id }}-${{ github.run_attempt }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Smoke test
+        run: |
+          docker run -d --name smoke -p 8080:80 hdhrdvr-docker:smoke
+          for _ in $(seq 1 60); do
+            [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/)" = "200" ] && break
+            sleep 2
+          done
+          # what the image was built with - in the log, for the release notes
+          docker exec smoke sh -c 'echo "Alpine $(cat /etc/alpine-release)"; php85 -v | head -n 1; nginx -v 2>&1; apk info -v 2>/dev/null | grep -E "^(libssl3|libcrypto3)-"'
+          fail=0
+          check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: got [$2] expected [$3]"; fail=1; fi; }
+          check "version in image" "$(docker exec smoke cat /HDHomeRunDVR/VERSION | tr -d '[:space:]')" "${{ inputs.version }}"
+          check "php lint" "$(docker exec smoke sh -c 'for f in $(find /var/www/html/dvrui -name "*.php"); do php85 -l "$f" > /dev/null || echo "$f"; done')" ""
+          check "ui" "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/)" "200"
+          check "ajax dashboard" "$(curl -s --data fn=openDashboard http://127.0.0.1:8080/index.php | head -c 10)" '{"ok":true'
+          check "ajax unknown function" "$(curl -s -o /dev/null -w '%{http_code}' --data fn=bogus http://127.0.0.1:8080/index.php)" "400"
+          check "release notes" "$(curl -s --data fn=openReleaseNotes http://127.0.0.1:8080/index.php | grep -c 'rn_none')" "0"
+          check "jquery" "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/scripts/jquery-3.7.1.min.js)" "200"
+          check "php errors" "$(docker exec smoke sh -c 'cat /tmp/php-hdhomerundvr-ui.log 2>/dev/null | grep -ci "fatal\|warning"')" "0"
+          if [ $fail -ne 0 ]; then
+            docker logs smoke 2>&1 | tail -50
+            exit 1
+          fi
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Log in to Docker Hub
+        if: inputs.dockerhub
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build and push (amd64, arm64, arm/v7)
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: ${{ env.PLATFORMS }}
+          push: true
+          tags: ${{ inputs.tags }}
+          build-args: |
+            PKG_REFRESH=${{ inputs.version }}-${{ github.run_id }}-${{ github.run_attempt }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Summary
+        run: |
+          {
+            echo "### Pushed"
+            echo
+            echo "${{ inputs.tags }}" | tr ',' '\n' | sed 's/^/- `/; s/$/`/'
+          } >> "$GITHUB_STEP_SUMMARY"

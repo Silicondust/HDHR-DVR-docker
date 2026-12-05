@@ -60,6 +60,8 @@ Pull the new image and recreate the container with the same volumes and options.
 
 **Moving from Docker Hub:** the image is now released as `ghcr.io/silicondust/hdhrdvr-docker`. `demonrik/hdhrdvr-docker` on Docker Hub is still updated for a while - to move, only the image name changes. See [Moving from Docker Hub](https://github.com/Silicondust/HDHR-DVR-docker/wiki/Updating#moving-from-docker-hub).
 
+**Test builds:** to try the next release before it's out, use `ghcr.io/silicondust/hdhrdvr-docker:test`. It's rebuilt as changes are made, so it can have bugs. Its release notes list the changes since the last release. Once the release is out, `test` is the same image as `latest` until the next test build. Test builds are only on ghcr.io.
+
 ## Documentation
 - [Installing](https://github.com/Silicondust/HDHR-DVR-docker/wiki/Installing) - more examples, and first steps
 - [Configuration](https://github.com/Silicondust/HDHR-DVR-docker/wiki/Configuration) - environment variables, volumes, users and ports
