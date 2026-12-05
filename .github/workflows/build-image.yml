@@ -53,24 +53,16 @@ jobs:
           fetch-depth: 0        # the tags, for the test build's release notes
 
       # A test build's notes are the changes since the last release - one line per
-      # commit. Only in the image: they aren't committed.
+      # commit (tools/test-notes.sh). Only in the image: they aren't committed.
       - name: Release notes for the test build
         if: inputs.test_notes
         run: |
-          version="${{ inputs.version }}"
-          notes="ui/release_notes/$version.md"
-          last=$(git tag --list 'v[0-9]*' --sort=-version:refname | grep -v -- '-' | head -n 1)
-          range="${last:+$last..}HEAD"
-          {
-            echo "## Test build"
-            echo "This is a **test build** of the next release, built from \`$(git rev-parse --short HEAD)\` on $(date -u +%Y-%m-%d). It's for trying out the changes before they are released - if something isn't right, please report it in [Issues](https://github.com/Silicondust/HDHR-DVR-docker/issues)."
-            echo
-            since="${last#v}"
-            echo "## Changes since ${since:-the first release}"
-            git log --no-merges --format='- %s' "$range" -- . ':(exclude)VERSION' ':(exclude)tools' \
-              | sed 's/[[:space:]]*$//'
-          } > "$notes"
-          cat "$notes"
+          sh tools/test-notes.sh
+          notes="ui/release_notes/${{ inputs.version }}.md"
+          if [ ! -s "$notes" ]; then
+            echo "::error::$notes was not written"
+            exit 1
+          fi
           {
             echo "### Release notes in the image"
             echo

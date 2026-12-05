@@ -6,6 +6,9 @@
 
 # Local test deployment - builds the image from this repo
 #   docker compose -f deploy/docker-compose.yml up -d --build
+# With a test version (x.y.z-rc) in VERSION, write its release notes first, so the
+# release notes dialog shows the changes since the last release:
+#   sh tools/test-notes.sh && docker compose -f deploy/docker-compose.yml up -d --build
 # UI:     http://localhost:18080
 #         (avoid 10080 - Chromium browsers block it with ERR_UNSAFE_PORT)
 # Engine: http://localhost:59090
