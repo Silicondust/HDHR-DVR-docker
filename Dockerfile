@@ -4,7 +4,7 @@
 # Copyright (c) 2026 Silicondust USA Inc.
 # Released under the MIT License - see LICENSE
 
-FROM alpine:3.24.4
+FROM alpine:3.25.0
 WORKDIR /
 
 # Links the image (on ghcr.io) to its source repository
