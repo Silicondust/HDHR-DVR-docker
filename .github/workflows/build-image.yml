@@ -17,14 +17,22 @@ on:
         required: true
         type: string
       tags:
-        description: Comma-separated image tags to push
-        required: true
+        description: Comma-separated image tags to push (other than Docker Hub's)
+        required: false
         type: string
+        default: ''
       dockerhub:
-        description: Log in to Docker Hub (a tag is on docker.io)
+        description: Also push to Docker Hub, as dockerhub_image:<version> and :latest
         required: false
         type: boolean
         default: false
+      # The Docker Hub tags are made here, not passed in: a job's output that contains a
+      # secret's value (the Docker Hub user is in the image name) is dropped by GitHub
+      dockerhub_image:
+        description: The Docker Hub image, e.g. docker.io/demonrik/hdhrdvr-docker
+        required: false
+        type: string
+        default: ''
       test_notes:
         description: Write ui/release_notes/<version>.md from the commits since the last release
         required: false
@@ -68,6 +76,25 @@ jobs:
             echo
             cat "$notes"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Image tags
+        id: tags
+        run: |
+          tags="${{ inputs.tags }}"
+          if [ "${{ inputs.dockerhub }}" = "true" ]; then
+            hub="${{ inputs.dockerhub_image }}"
+            if [ -z "$hub" ]; then
+              echo "::error::dockerhub is set but dockerhub_image is empty"
+              exit 1
+            fi
+            tags="$hub:${{ inputs.version }},$hub:latest${tags:+,$tags}"
+          fi
+          if [ -z "$tags" ]; then
+            echo "::error::No image tags - nowhere to push"
+            exit 1
+          fi
+          echo "Pushing: $tags"
+          echo "tags=$tags" >> "$GITHUB_OUTPUT"
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v4
@@ -135,7 +162,7 @@ jobs:
           context: .
           platforms: ${{ env.PLATFORMS }}
           push: true
-          tags: ${{ inputs.tags }}
+          tags: ${{ steps.tags.outputs.tags }}
           build-args: |
             PKG_REFRESH=${{ inputs.version }}-${{ github.run_id }}-${{ github.run_attempt }}
           cache-from: type=gha
@@ -146,5 +173,5 @@ jobs:
           {
             echo "### Pushed"
             echo
-            echo "${{ inputs.tags }}" | tr ',' '\n' | sed 's/^/- `/; s/$/`/'
+            echo "${{ steps.tags.outputs.tags }}" | tr ',' '\n' | sed 's/^/- `/; s/$/`/'
           } >> "$GITHUB_STEP_SUMMARY"

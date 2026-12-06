@@ -76,23 +76,26 @@ jobs:
       - name: Image tags
         id: tags
         run: |
+          # Only the ghcr.io tags are passed on: the Docker Hub ones have the Docker Hub
+          # user in them, a secret, and GitHub drops a job output with a secret in it -
+          # build-image.yml makes them from dockerhub_image
           v=${{ steps.version.outputs.version }}
           tags=""
           dockerhub=false
           if [ -n "$DOCKERHUB_USERNAME" ] && [ -n "$DOCKERHUB_TOKEN" ]; then
-            tags="$DOCKERHUB_IMAGE:$v,$DOCKERHUB_IMAGE:latest"
             dockerhub=true
+            echo "Publishing: $DOCKERHUB_IMAGE:$v, :latest"
           else
             echo "::notice::Docker Hub secrets not set - not publishing to Docker Hub"
           fi
           if [ "$PUBLISH_GHCR" = "true" ]; then
-            tags="${tags:+$tags,}$GHCR_IMAGE:$v,$GHCR_IMAGE:latest,$GHCR_IMAGE:test"
+            tags="$GHCR_IMAGE:$v,$GHCR_IMAGE:latest,$GHCR_IMAGE:test"
+            echo "Publishing: $tags"
           fi
-          if [ -z "$tags" ]; then
+          if [ -z "$tags" ] && [ "$dockerhub" != "true" ]; then
             echo "::error::Nowhere to publish - set the Docker Hub secrets or PUBLISH_GHCR"
             exit 1
           fi
-          echo "Publishing: $tags"
           echo "tags=$tags" >> "$GITHUB_OUTPUT"
           echo "dockerhub=$dockerhub" >> "$GITHUB_OUTPUT"
 
@@ -103,4 +106,5 @@ jobs:
       version: ${{ needs.check.outputs.version }}
       tags: ${{ needs.check.outputs.tags }}
       dockerhub: ${{ needs.check.outputs.dockerhub == 'true' }}
+      dockerhub_image: docker.io/demonrik/hdhrdvr-docker      # as DOCKERHUB_IMAGE above
     secrets: inherit
