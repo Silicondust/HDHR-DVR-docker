@@ -72,6 +72,14 @@ The container log says whether it's rootless. Use `PUID=0` only in a rootless co
 
 With Podman, another way is `--userns=keep-id --user 0:0` with `PUID`/`PGID` set to your own IDs (`id -u`, `id -g`). Your user is then the container's `dvr` user, so the engine and the UI run as you without running as root even inside the container.
 
+### Without host networking: IPv6
+Where host networking isn't available (e.g. Docker Desktop, or a bridge network with `-p`), the container can't find tuners by broadcast. The UI then relies on SiliconDust's cloud discovery, which lists the devices registered from your network's public address. On a network with IPv6, the tuners and record engines can be registered under its IPv6 address only - and then only the IPv6 cloud discovery lists them, which the container can only reach if its network has IPv6. Docker's default bridge network doesn't, so the UI finds no tuners, and the discovery log says `Cloud discovery (IPv6) failed`. Create a network with IPv6 and use it:
+```
+docker network create --ipv6 dvr6
+docker run -d --name dvr --network dvr6 -p 18080:18080 -e DVRUI_PORT=18080 ...
+```
+With Docker Compose, add `enable_ipv6: true` to a network in `networks:` and put the service on it. A bridge network is fine for trying out the UI, but use host networking for recording: the player apps and other record engines can't reach a record engine inside one.
+
 ## Updating
 Pull the new image and recreate the container with the same volumes and options. Restarting the container also updates the record engine, or use the engine update on the Dashboard. See [Updating](https://github.com/Silicondust/HDHR-DVR-docker/wiki/Updating).
 
