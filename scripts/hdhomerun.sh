@@ -196,18 +196,14 @@ update_engine()
 }
 
 ###########################
-# Patch Permissions to the dvr user
+# Patch Permissions to the PUID user - DVR_RUN_USER / DVR_RUN_GROUP are set by
+# supervisord.sh from PUID/PGID: dvr and its group, root for PUID=0, or empty
+# without PUID
 #
 patch_permissions()
 {
-	log_msg "** Checking for PUID"
-	/usr/bin/getent passwd ${PUID} > /dev/null
-    if [ $? -eq 0 ] ; then
-		log_msg "** PUID user exists - adjusting permissions to dvrdata & dvrrec"
-		chown -R dvr:dvr /dvrdata /dvrrec
-	else
-		log_msg "** Something went wrong - PUID provided, but no user created. using default"
-	fi
+	log_msg "** Adjusting permissions of /dvrdata & /dvrrec to ${DVR_RUN_USER}:${DVR_RUN_GROUP}"
+	chown -R "${DVR_RUN_USER}:${DVR_RUN_GROUP}" /dvrdata /dvrrec
 }
 
 ###########################
@@ -220,17 +216,18 @@ patch_permissions()
 start_engine()
 {
 	log_msg "** Starting the DVR Engine"
-    if [ -n "${PUID}" ] ; then   # PGID is only used along with PUID
+	if [ -n "${DVR_RUN_USER}" ] && [ "${DVR_RUN_USER}" != "root" ] ; then
 		patch_permissions
-		/usr/bin/getent passwd ${PUID} > /dev/null
-	    if [ $? -eq 0 ] ; then
-			log_msg "** Executing DVR engine with PUID info..."
-			su -c "/bin/sh ${DVRData}/${DVRBin} foreground --conf ${DVRData}/${DVRConf}" dvr
-		else
-			log_msg "** Something went wrong - PUID provided, but no user created. using default"
-			/bin/sh ${DVRData}/${DVRBin} foreground --conf ${DVRData}/${DVRConf}
-		fi
+		log_msg "** Executing DVR engine as ${DVR_RUN_USER}:${DVR_RUN_GROUP} (PUID)..."
+		su -c "/bin/sh ${DVRData}/${DVRBin} foreground --conf ${DVRData}/${DVRConf}" "${DVR_RUN_USER}"
+	elif [ "${DVR_RUN_USER}" = "root" ] ; then
+		patch_permissions
+		log_msg "** Executing DVR engine as root (PUID=0)..."
+		/bin/sh ${DVRData}/${DVRBin} foreground --conf ${DVRData}/${DVRConf}
 	else
+		if [ -n "${PUID}" ] ; then
+			log_msg "** PUID [${PUID}] was set, but no user was made for it - see the container log"
+		fi
 		log_msg "** Executing DVR engine as root..."
 		/bin/sh ${DVRData}/${DVRBin} foreground --conf ${DVRData}/${DVRConf}
 	fi
@@ -245,7 +242,7 @@ start_engine()
 start_log
 echo "**********************"
 echo "hdhomerun.sh"
-log_msg "** hdhomerun.sh starting (PUID=[${PUID}] PGID=[${PGID}])"
+log_msg "** hdhomerun.sh starting (PUID=[${PUID}] PGID=[${PGID}] user=[${DVR_RUN_USER:-root}:${DVR_RUN_GROUP:-root}])"
 validate_config_file
 update_engine
 start_engine

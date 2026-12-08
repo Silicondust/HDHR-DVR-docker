@@ -25,6 +25,15 @@ DVRUI_TZ_DEFAULT=UTC
 DVRUI_ENABLE_DEFAULT=full
 NGINX_ETC=/etc/nginx
 
+# The user and group the record engine and the UI run as, from PUID/PGID (set by
+# update_user - empty without PUID: the engine runs as root, the UI as the defaults).
+# Passed on to hdhomerun.sh as DVR_RUN_USER / DVR_RUN_GROUP
+RUN_USR=
+RUN_GRP=
+# Extra php-fpm options (see supervisord.conf) - --allow-to-run-as-root when the UI
+# has to run as root (PUID=0 or PGID=0)
+DVRUI_PHP_FPM_FLAGS=
+
 ################
 #
 # Commands Used
@@ -39,6 +48,7 @@ CMD_ADDGROUP=/usr/sbin/groupadd
 CMD_MODUSER=/usr/sbin/usermod
 CMD_MODGROUP=/usr/sbin/groupmod
 CMD_GETENT=/usr/bin/getent
+CMD_ID=/usr/bin/id
 
 
 ##################
@@ -140,10 +150,60 @@ validate_php() {
     ${CMD_LN} -fs ${CONF_DIR_PHP}/php.ini ${PHP_ETC}/php.ini
 }
 
+# PUID and PGID have to be numbers. PGID defaults to PUID when it isn't set -
+# without it the dvr group couldn't be created, and nginx and php-fpm were set to
+# a group that didn't exist, so the UI didn't start (DVR-45)
+check_ids() {
+    if [ -n "${GUID}" ] && [ -z "${PGID}" ] ; then
+        echo "WARN: GUID is set, but it isn't used - did you mean PGID?"
+    fi
+    if ! echo "${PUID}" | grep -Eq '^[0-9]+$' ; then
+        echo "ERROR: PUID [${PUID}] is not a number - ignoring PUID and PGID"
+        PUID=
+        return
+    fi
+    if [ -z "${PGID}" ] ; then
+        echo "WARN: PUID is set but PGID isn't - using PGID=${PUID}. Set PGID to the group you want"
+        PGID=${PUID}
+    elif ! echo "${PGID}" | grep -Eq '^[0-9]+$' ; then
+        echo "ERROR: PGID [${PGID}] is not a number - using PGID=${PUID}"
+        PGID=${PUID}
+    fi
+}
+
+# The host uid that root in the container is: 0 when there's no user namespace
+# (root in the container is the host's root), another uid in rootless Podman or
+# Docker, or Docker with userns-remap. From /proc/self/uid_map - "0 <host uid> <count>"
+host_root_uid() {
+    awk '$1 == 0 { print $2; exit }' /proc/self/uid_map 2>/dev/null
+}
+
+# PUID=0 - the record engine and the UI run as root, with no dvr user. For rootless
+# Podman/Docker, where root in the container is the unprivileged host user that
+# started it, so files on the host are owned by that user (GitHub issue #7)
+use_root_user() {
+    RUN_USR=root
+    RUN_GRP=root
+    if [ "${PGID}" != "0" ] ; then
+        echo "WARN: PUID is 0 - PGID [${PGID}] is ignored, the record engine and the UI run as root:root"
+    fi
+    hostuid=$(host_root_uid)
+    if [ -n "${hostuid}" ] && [ "${hostuid}" != "0" ] ; then
+        echo "INFO: PUID=0 - running as root in the container, which is host user [${hostuid}] (rootless)"
+    else
+        echo "WARN: ****************************************************************"
+        echo "WARN: PUID=0 - the record engine and the UI run as root, and this container"
+        echo "WARN: is NOT rootless: root in the container is root on the host."
+        echo "WARN: PUID=0 is meant for rootless Podman/Docker. Set PUID/PGID to a"
+        echo "WARN: normal user, or leave PUID out, unless you really want this."
+        echo "WARN: ****************************************************************"
+    fi
+}
+
 create_dvr_user() {
     echo "INFO: Attempting requested User mapping"
-    curruser=`/usr/bin/id -un`
-    currgrp=`/usr/bin/id -gn`
+    curruser=`${CMD_ID} -un`
+    currgrp=`${CMD_ID} -gn`
     echo "INFO: From ${curruser}:${currgrp} to ${PUID}:${PGID}"
     realgrp=${currgrp}
 
@@ -158,7 +218,7 @@ create_dvr_user() {
             realgrp=${DVR_GRP}
         else
             echo "INFO: Group dvr exists with GID [${curgid}], changing to [${PGID}]"
-            ${CMD_MODGROUP} -og ${PGID} ${DVR_GRP}
+            ${CMD_MODGROUP} -og "${PGID}" ${DVR_GRP}
             resp=$?
             if [ $resp -ne 0 ]; then
                 echo "WARN: Changing group to GID [${PGID}] FAILED - sticking with GID [${curgid}]"
@@ -170,7 +230,7 @@ create_dvr_user() {
         fi
     else
         echo "INFO: Creating Group dvr with GID [${PGID}]"
-        ${CMD_ADDGROUP} -og ${PGID} ${DVR_GRP}
+        ${CMD_ADDGROUP} -og "${PGID}" ${DVR_GRP}
         resp=$?
         if [ $resp -ne 0 ]; then
             echo "WARN: Creating group with GID [${PGID}] FAILED - sticking with ${currgrp}"
@@ -186,12 +246,12 @@ create_dvr_user() {
     if [ -n "${usrent}" ] ; then
         curuid=`echo "${usrent}" | cut -d: -f3`
         curugid=`echo "${usrent}" | cut -d: -f4`
-        wantgid=`${CMD_GETENT} group ${realgrp} | cut -d: -f3`
+        wantgid=`${CMD_GETENT} group "${realgrp}" | cut -d: -f3`
         if [ "${curuid}" = "${PUID}" ] && [ "${curugid}" = "${wantgid}" ] ; then
             echo "INFO: User dvr already exists with UID [${PUID}]"
         else
             echo "INFO: User dvr exists as [${curuid}:${curugid}], changing to [${PUID}] group ${realgrp}"
-            ${CMD_MODUSER} -g ${realgrp} -ou ${PUID} ${DVR_USR}
+            ${CMD_MODUSER} -g "${realgrp}" -ou "${PUID}" ${DVR_USR}
             resp=$?
             if [ $resp -ne 0 ]; then
                 echo "ERROR: Changing user to UID [${PUID}] FAILED"
@@ -202,7 +262,7 @@ create_dvr_user() {
         fi
     else
         echo "INFO: Creating User dvr with UID [${PUID}]"
-        ${CMD_ADDUSER} -Mg $realgrp -ou ${PUID} ${DVR_USR}
+        ${CMD_ADDUSER} -Mg "${realgrp}" -ou "${PUID}" ${DVR_USR}
         resp=$?
         if [ $resp -ne 0 ]; then
             echo "ERROR: Creating user with UID [${PUID}] FAILED"
@@ -211,54 +271,59 @@ create_dvr_user() {
             echo "INFO: Success"
         fi
     fi
+
+    # Run as the dvr user and the group it was given (root if the dvr group
+    # couldn't be made) - only if the user is really there
+    if ${CMD_GETENT} passwd ${DVR_USR} > /dev/null ; then
+        RUN_USR=${DVR_USR}
+        RUN_GRP=${realgrp}
+        echo "INFO: The record engine and the UI run as ${RUN_USR}:${RUN_GRP} [`${CMD_ID} -u ${DVR_USR}`:`${CMD_ID} -g ${DVR_USR}`]"
+    else
+        echo "ERROR: No dvr user - PUID is ignored, the record engine runs as root"
+    fi
 }
 
+# nginx's workers run as the PUID user, or nginx without PUID. nginx.conf is kept
+# in /dvrdata, so its user line is set on every start, whatever an earlier start
+# set it to - so changing or removing PUID later takes effect
 update_nginx_user() {
-    echo "INFO: Updating Nginx User"
-    ${CMD_GETENT} passwd ${PUID} > /dev/null
-    if [ $? -eq 0 ] ; then
-        echo "INFO: user with UID [${PUID}] exists, checking GID..."
-        ${CMD_GETENT} group ${PGID} > /dev/null
-        if [ $? -ne 0 ] ; then
-            echo "WARN: group with GID [${PGID}] doesn't exists, using root and updating Nginx config"
-            ${CMD_SED} -i "s/user nginx/user ${DVR_USR} root/" ${NGINX_CONF}
-        else
-            echo "INFO: group with GID [${PGID}] exists, updating NGinx config"
-            ${CMD_SED} -i "s/user nginx/user ${DVR_USR} ${DVR_GRP}/" ${NGINX_CONF}
-        fi
+    if [ -n "${RUN_USR}" ] ; then
+        NGINX_USER="${RUN_USR} ${RUN_GRP}"
     else
-        echo "WARN: user with PID [${PUID}] not found, using default"
+        NGINX_USER="nginx"
     fi
+    echo "INFO: NGINX workers run as [${NGINX_USER}]"
+    ${CMD_SED} -i -E "s|^([[:space:]]*)user[[:space:]]+[^;]*;|\1user ${NGINX_USER};|" ${NGINX_CONF}
 }
 
+# The PHP pool runs as the PUID user (the defaults, nobody, without PUID - www.conf
+# is refreshed from the defaults on every start). php-fpm won't run a pool as root
+# (user or group) unless it's started with --allow-to-run-as-root
 update_php_user() {
-    echo "INFO: Updating PHP User"
-    ${CMD_GETENT} passwd ${PUID} > /dev/null
-    if [ $? -eq 0 ] ; then
-        echo "INFO: user with UID [${PUID}] exists, updating php config"
-        ${CMD_SED} -i "s/user = nobody/user = ${DVR_USR}/" ${PHP_WWW_CONF}
-        ${CMD_SED} -i "s/listen.nginx = nobody/listen.owner = ${DVR_USR}/" ${PHP_WWW_CONF}
-        ${CMD_GETENT} group ${PGID} > /dev/null
-        if [ $? -ne 0 ] ; then
-            echo "WARN: group with GID [${PGID}] doesn't exists, using default"
-        else
-            echo "INFO: group with GID [${PGID}] exists, updating php config"
-            ${CMD_SED} -i "s/group = nobody/group = ${DVR_USR}/" ${PHP_WWW_CONF}
-            ${CMD_SED} -i "s/listen.group = nginx/listen.group = ${DVR_USR}/" ${PHP_WWW_CONF}
-        fi
-    else
-        echo "WARN: user with PID [${PUID}] not found, using default"
+    if [ -z "${RUN_USR}" ] ; then
+        echo "INFO: The UI's PHP runs as the default user"
+        return
+    fi
+    echo "INFO: The UI's PHP runs as ${RUN_USR}:${RUN_GRP}"
+    ${CMD_SED} -i -E \
+        -e "s|^user[[:space:]]*=.*|user = ${RUN_USR}|" \
+        -e "s|^group[[:space:]]*=.*|group = ${RUN_GRP}|" \
+        -e "s|^listen\.group[[:space:]]*=.*|listen.group = ${RUN_GRP}|" \
+        ${PHP_WWW_CONF}
+    php_uid=`${CMD_ID} -u "${RUN_USR}"`
+    php_gid=`${CMD_GETENT} group "${RUN_GRP}" | cut -d: -f3`
+    if [ "${php_uid}" = "0" ] || [ "${php_gid}" = "0" ] ; then
+        echo "WARN: The UI's PHP runs as root or in root's group (uid ${php_uid}, gid ${php_gid}) - starting php-fpm with --allow-to-run-as-root"
+        DVRUI_PHP_FPM_FLAGS=--allow-to-run-as-root
     fi
 }
 
+# The UI's files and nginx's working folder belong to the PUID user
 fix_permissions() {
-    # Need to make sure we have the right permissions to the files needed.
-    # and flag if the specified user doesn't have full access to the recordings
-    echo "INFO: Attempting to Fixing Permissions"
-    ${CMD_GETENT} passwd ${PUID} > /dev/null
-    if [ $? -eq 0 ] ; then
-        ${CMD_CHOWN} -R dvr:dvr /var/lib/nginx
-        ${CMD_CHOWN} -R dvr:dvr /var/www/html/dvrui
+    if [ -n "${RUN_USR}" ] ; then
+        echo "INFO: Setting the owner of the UI files to ${RUN_USR}:${RUN_GRP}"
+        ${CMD_CHOWN} -R "${RUN_USR}:${RUN_GRP}" /var/lib/nginx
+        ${CMD_CHOWN} -R "${RUN_USR}:${RUN_GRP}" /var/www/html/dvrui
     fi
 }
 
@@ -273,17 +338,31 @@ validate_config() {
     fi
 }
 
-# Check the UID/GID env settings - the DVR user is for the record engine too,
-# NGINX/PHP only need updating when the UI is enabled.
-# (PGID is only used along with PUID - the dvr user is created from PUID)
+# Check the UID/GID env settings - the user is for the record engine too, NGINX/PHP
+# only need updating when the UI is enabled. PGID is only used along with PUID:
+#   no PUID - the engine runs as root, the UI as the defaults (nginx, nobody)
+#   PUID=0  - everything runs as root (rootless Podman/Docker)
+#   PUID=n  - everything runs as a dvr user with uid PUID and gid PGID
 update_user() {
     if [ -n "${PUID}" ] ; then
-        create_dvr_user
-        if [ "${DVRUI_WEB_AUTOSTART}" = "true" ] ; then
-            update_nginx_user
-            update_php_user
-            fix_permissions
+        check_ids
+    elif [ -n "${PGID}" ] || [ -n "${GUID}" ] ; then
+        echo "WARN: PGID/GUID is set without PUID - it isn't used"
+    fi
+    if [ -n "${PUID}" ] ; then
+        if [ "${PUID}" = "0" ] ; then
+            use_root_user
+        else
+            create_dvr_user
         fi
+    fi
+    # for hdhomerun.sh, which runs the record engine
+    export DVR_RUN_USER="${RUN_USR}"
+    export DVR_RUN_GROUP="${RUN_GRP}"
+    if [ "${DVRUI_WEB_AUTOSTART}" = "true" ] ; then
+        update_nginx_user
+        update_php_user
+        fix_permissions
     fi
 }
 
@@ -414,5 +493,7 @@ else
     echo "INFO: UI disabled - DVRUI_PORT and DVRUI_TZ are not used"
 fi
 update_ctl_group
+# supervisord.conf uses it, so it's set even when it's empty or the UI is off
+export DVRUI_PHP_FPM_FLAGS
 start_supervisord
 

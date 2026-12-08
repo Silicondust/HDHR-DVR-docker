@@ -47,7 +47,7 @@ services:
 | Variable | |
 | -------- | -- |
 | DVRUI_PORT | The port of the DVR Manager (default 80) |
-| PUID / PGID | Run the record engine and the UI as this user and group (default: the engine runs as root) |
+| PUID / PGID | Run the record engine and the UI as this user and group (default: the engine runs as root). Set both - PGID defaults to PUID if it's left out. `PUID=0` runs everything as root: only for rootless Podman/Docker, where root in the container is your own user |
 | DVRUI_TZ | The timezone the UI shows times in (default UTC) |
 | DVRUI_ENABLE | `full` (default), `minimal` (Dashboard, Diagnostics and Settings) or `none` (just the record engine) |
 

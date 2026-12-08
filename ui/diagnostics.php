@@ -134,10 +134,25 @@
   		. ' gid = ' . htmlspecialchars($ids['gid']) . ' (' . htmlspecialchars(diagIdName($groups, $ids['gid'])) . ')<br/>';
   	$dvrUid = array_search('dvr', $users, true);
   	if ($dvrUid === false) {
-  		$htmlStr .= 'dvr (PUID) user = none<br/>';
+  		$htmlStr .= 'dvr (PUID) user = none (PUID not set, or PUID=0 - runs as root)<br/>';
   	} else {
   		$line = diagIdLine('/etc/passwd', 'dvr');
   		$htmlStr .= 'dvr (PUID) user = ' . htmlspecialchars($line) . "<br/>";
+  	}
+  	// rootless Podman/Docker (or userns-remap) maps root in the container to another
+  	// host uid - "0 <host uid> <count>"; host uid 0 means root here is root on the host
+  	$uidMap = @file('/proc/self/uid_map', FILE_IGNORE_NEW_LINES);
+  	if ($uidMap === false || count($uidMap) == 0) {
+  		$htmlStr .= 'user namespace = unknown<br/>';
+  	} else {
+  		$map = preg_split('/\s+/', trim($uidMap[0]));
+  		if (count($map) >= 2 && $map[0] === '0' && $map[1] !== '0') {
+  			$htmlStr .= 'user namespace = rootless: root in the container is host uid ' . htmlspecialchars($map[1])
+  				. ' (' . htmlspecialchars(trim($uidMap[0])) . ')<br/>';
+  		} else {
+  			$htmlStr .= 'user namespace = none: root in the container is root on the host ('
+  				. htmlspecialchars(trim($uidMap[0])) . ')<br/>';
+  		}
   	}
 
   	$htmlStr .= "---------- VOLUMES --------------------------------------------------------------<br/>";
