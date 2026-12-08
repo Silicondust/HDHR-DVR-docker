@@ -55,6 +55,23 @@ Then open the DVR Manager at `http://<host>:<DVRUI_PORT>`. The Dashboard shows t
 
 On a NAS, follow the [Synology](https://github.com/Silicondust/HDHR-DVR-docker/wiki/Updating-from-the-Synology-SPK-to-Container) or [QNAP](https://github.com/Silicondust/HDHR-DVR-docker/wiki/Updating-from-the-QNAP-QPKG-to-Container) guide.
 
+### Rootless Podman or Docker
+A rootless container is started by an ordinary user, not root. Root inside the container is then that user on the host, not the host's root. So set `PUID=0` and `PGID=0`: the record engine and the UI run as root inside the container, which means as you on the host, and the recordings and data are owned by you.
+```
+podman run -d --name dvr \
+  --network host \
+  -e DVRUI_PORT=18080 \
+  -e PUID=0 \
+  -e PGID=0 \
+  -e DVRUI_TZ=Europe/Lisbon \
+  -v /path/to/hdhomerun/data:/dvrdata \
+  -v /path/to/hdhomerun/recordings:/dvrrec \
+  ghcr.io/silicondust/hdhrdvr-docker
+```
+The container log says whether it's rootless. Use `PUID=0` only in a rootless container: in an ordinary (rootful) container, root inside it is root on the host, and the log warns about it.
+
+With Podman, another way is `--userns=keep-id --user 0:0` with `PUID`/`PGID` set to your own IDs (`id -u`, `id -g`). Your user is then the container's `dvr` user, so the engine and the UI run as you without running as root even inside the container.
+
 ## Updating
 Pull the new image and recreate the container with the same volumes and options. Restarting the container also updates the record engine, or use the engine update on the Dashboard. See [Updating](https://github.com/Silicondust/HDHR-DVR-docker/wiki/Updating).
 
