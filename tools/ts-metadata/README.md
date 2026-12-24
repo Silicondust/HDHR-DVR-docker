@@ -49,6 +49,43 @@ The tests that showed this:
 | Those three + the channel, times and Record\* fields | yes |
 | Full, but a `.ts` file | no (ignored) |
 
+### What the values can be (December 2026)
+
+The engine checks that the three fields are there and are strings. It doesn't check what's in them:
+
+| `SeriesID` / `ProgramID` (each with a `Title`) | Listed |
+|---|---|
+| `"0"` / `"0"`, or `"1"` / `"1"` | yes |
+| `""` / `"manual-1"`, or `"CTEST"` / `""`, or `""` / `""` | yes |
+| `0` / `0`, or `1` / `1` (JSON numbers) | no: `missing metadata` |
+| `Title` `""`, with real IDs | yes, with a blank title |
+
+**A SeriesID must always go with the same Title.** The list groups recordings by `SeriesID` and `Title`, but the episode list (`EpisodesURL`, `recorded_files.json?SeriesID=...`) goes by `SeriesID` only:
+
+| Recordings | In the list |
+|---|---|
+| `SeriesID` `"5.1"`, the same `Title`, `ProgramID` `"1"`, `"2"`, `"3"` | one series, 3 episodes |
+| `SeriesID` `"7.1"`, a different `Title` for each | two series, and both of their `EpisodesURL`s give only one of them. The other recording can't be opened, played or deleted |
+| two recordings with `SeriesID` `""` and different `Title`s | the same: two series, one reachable |
+| `SeriesID` `"510"`, the same `Title`, a different `EpisodeTitle` and `Synopsis` for each, `ProgramID` `"1"`, `"2"`, `"3"` | one series, 3 episodes, each with its own `EpisodeTitle` and `Synopsis`. One without `EpisodeTitle` is listed too |
+
+The `"510"` recordings were also copied to a real engine (on a NAS): the HDHomeRun player showed one series, "Channel 5.1", with 3 episodes, and they played.
+
+### IDs for recordings without guide data
+
+The guide's IDs, from the 64 series on one engine:
+
+- **Series:** `C`, then 6-8 digits, a 2-letter language (`EN`, `FR`, `PT`) and 4 characters from `0-9A-Z`. For example `C184299ENQ0KW`. 13-15 characters.
+- **Movies:** `MV` and 12 digits, e.g. `MV000014260000`. The `ProgramID`s look like `EP000000212100`.
+
+A recording without guide data can use:
+
+- **`SeriesID`:** digits only, made from the channel (or the rule), e.g. `510` for channel 5.1. It can't be the same as a guide ID, as those start with `C` or `MV`. The minor needs a fixed width: `5.10` and `51.0` must not both become `510`.
+- **`Title`:** fixed for that `SeriesID`, e.g. "Channel 5.1" or the rule's name.
+- **`ProgramID`:** unique for each recording, e.g. a number that goes up.
+- **`EpisodeTitle`, `Synopsis`:** what changes from one recording to the next.
+- **The channel and times**, as above.
+
 ## Run the tests again
 
 With the local test container running (`deploy/docker-compose.yml`, recordings in `deploy/rec`, engine on port 59090). Run these from the repo root, in Git Bash.
@@ -92,4 +129,6 @@ With the local test container running (`deploy/docker-compose.yml`, recordings i
    - in the log, for `missing metadata` and `metadata update`: `grep Recorded: deploy/rec/$(date +%Y%m%d).log`
    - in the list: `curl -s http://localhost:59090/recorded_files.json`
 
-Delete `deploy/rec/Tests` when done.
+Make each set of tests in a new folder (`Tests2`, `Tests3`, ...), so the engine scans it. Delete the folders when done.
+
+To see them in the HDHomeRun player, copy a folder to a real engine's recordings. The player can't reach the engine in Docker Desktop, which is inside its VM.
